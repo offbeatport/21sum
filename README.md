@@ -7,7 +7,7 @@ point linked to the comment it came from.
 - **Ask.** Keep asking about the thread below its summary. Each question sends the thread again.
 - **What's new.** Come back later and only the new comments are summarised.
 - **Follow.** The toolbar badge shows followed threads with new replies. Your own posts are followed for you.
-- **Any page.** Press the toolbar icon or `Alt+Shift+S`, or add a site to run on by itself.
+- **Any page.** Press the toolbar icon or `Alt+Shift+S` (change it under **When to run**), or add a site to run on by itself.
 
 ## Install
 

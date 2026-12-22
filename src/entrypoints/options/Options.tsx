@@ -113,7 +113,7 @@ export function Options() {
                 {page === "automatic" && (
                     <Pane
                         title="When to run"
-                        description="Anywhere else, press the toolbar icon or Alt+Shift+S."
+                        description="On other pages, press the toolbar icon or use the shortcut."
                     >
                         <Automatic {...props} />
                     </Pane>

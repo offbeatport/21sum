@@ -43,3 +43,20 @@ test("moves between pages and edits a style", async ({ context, origin }) => {
     await expect(page.getByRole("radio", { name: "TL;DR + key points" })).toBeChecked();
     await expect(page.getByRole("radio", { name: "For my team" })).toHaveCount(0);
 });
+
+test("shows the keyboard shortcut and opens the browser's own editor", async ({
+    context,
+    origin,
+}, info) => {
+    const page = await context.newPage();
+    await page.goto(`${origin}/options.html#automatic`);
+    const worker = await workerOf(context);
+    const shortcut = await worker.evaluate(
+        async () => (await chrome.commands.getAll())[0]?.shortcut,
+    );
+    await expect(page.getByText(shortcut || "Not set", { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("shortcut.png") });
+    const opened = context.waitForEvent("page");
+    await page.getByRole("button", { name: "Change keyboard shortcut" }).click();
+    await expect.poll(async () => (await opened).url()).toContain("extensions/shortcuts");
+});

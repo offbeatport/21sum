@@ -4,6 +4,7 @@ import { browser } from "wxt/browser";
 import type { Settings } from "../../lib/settings";
 import { normalizeSite, siteOrigins } from "../../lib/urls";
 import { Block, Box } from "./Section";
+import { Shortcut } from "./Shortcut";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 
@@ -69,6 +70,11 @@ export function Automatic({ settings, update }: Props) {
                     placeholder="lobste.rs"
                 />
             </Field>
+            <Box>
+                <SettingsGroup>
+                    <Shortcut />
+                </SettingsGroup>
+            </Box>
         </>
     );
 }

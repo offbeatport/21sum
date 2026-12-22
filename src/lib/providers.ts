@@ -5,6 +5,8 @@ import type { ProviderId } from "./settings";
 import { readEvents } from "./sse";
 import type { Message } from "./types";
 
+export const USAGE_URL = "https://chatgpt.com/settings/usage";
+
 export type Model = { id: string; label: string };
 
 type Wire = "responses" | "chat" | "messages";

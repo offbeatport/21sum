@@ -67,3 +67,18 @@ export function parseMarkdown(source: string): Block[] {
 export function withoutCitations(source: string): string {
     return source.replace(/\s*\[\d+(?:\s*[,;]\s*\d+)*\](?!\()/g, "");
 }
+
+const LABEL = "**TL;DR:**";
+
+export function withoutLabel(source: string): string {
+    const text = source.trimStart();
+    if (LABEL.startsWith(text.trimEnd())) return "";
+    return text.replace(/^(?:\*\*)?TL;?DR(?::\*\*|\*\*:|:|\*\*)\s*/i, "");
+}
+
+export function citationsLast(source: string): string {
+    return source.replace(
+        /\s*((?:\[\d+(?:\s*[,;]\s*\d+)*\]\s*)+)([.,;:!?])(?=\s|$)/g,
+        (_, cites: string, mark: string) => `${mark} ${cites.trim()}`,
+    );
+}

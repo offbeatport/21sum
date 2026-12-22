@@ -36,3 +36,7 @@ export function toInt(text: string | null | undefined): number | null {
     const value = Number.parseInt(digits, 10);
     return Number.isNaN(value) ? null : value;
 }
+
+export function tokenText(tokens: number | null): string {
+    return tokens ? `${(tokens / 1000).toFixed(1)}k tokens` : "";
+}

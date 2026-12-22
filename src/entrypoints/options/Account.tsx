@@ -1,6 +1,9 @@
 import {
     Badge,
     Button,
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
     Field,
     Input,
     ProviderLogo,
@@ -9,6 +12,7 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
+    SettingsRow,
 } from "obp-ui";
 import { type FormEvent, useEffect, useState } from "react";
 import { browser } from "wxt/browser";
@@ -18,21 +22,41 @@ import {
     type Model,
     PROVIDERS,
     type Provider,
+    USAGE_URL,
     defaultModel,
     listModels,
-    providerOf,
     providerOrigins,
 } from "../../lib/providers";
 import { type Secrets, isConnected, setKey } from "../../lib/secrets";
 import type { ProviderId, Settings } from "../../lib/settings";
 import type { Failure } from "../../lib/types";
 import { useStored } from "../../lib/ui";
+import { Box } from "./Section";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 type Login = { provider?: ProviderId; error?: Failure; at: number };
 
 const allow = (id: ProviderId) =>
     browser.permissions.request({ origins: providerOrigins(id) }).catch(() => false);
+
+function Identity({
+    provider,
+    about,
+    inUse = false,
+}: { provider: Provider; about: string; inUse?: boolean }) {
+    return (
+        <>
+            <ProviderLogo id={provider.logo} className="size-5 shrink-0" />
+            <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 font-medium">
+                    {provider.name}
+                    {inUse && <Badge variant="success">In use</Badge>}
+                </div>
+                <p className="truncate text-sm text-muted-foreground">{about}</p>
+            </div>
+        </>
+    );
+}
 
 function KeyForm({
     provider,
@@ -54,7 +78,7 @@ function KeyForm({
         }
     };
     return (
-        <form onSubmit={submit} className="flex flex-col gap-3 pb-4 pl-8">
+        <form onSubmit={submit} className="flex flex-col gap-3 pt-1 pb-4 pl-8">
             <Field
                 id={`${provider.id}-key`}
                 label="API key"
@@ -104,30 +128,30 @@ function ModelSelect({ settings, update }: Props) {
     const known = models.some((model) => model.id === value);
     const options = known || !value ? models : [{ id: value, label: value }, ...models];
     return (
-        <Field
+        <SettingsRow
             id="model"
             label="Model"
-            hint="Small models are quick and use the least of your allowance."
-            className="mt-6"
-        >
-            <Select
-                value={value}
-                onValueChange={(next) =>
-                    next && update({ models: { ...settings.models, [id]: next } })
-                }
-            >
-                <SelectTrigger id="model" className="w-full max-w-sm">
-                    <SelectValue placeholder="Choose a model" />
-                </SelectTrigger>
-                <SelectContent>
-                    {options.map((model) => (
-                        <SelectItem key={model.id} value={model.id}>
-                            {model.label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-        </Field>
+            description="Small models are quicker and use less of your plan."
+            control={
+                <Select
+                    value={value}
+                    onValueChange={(next) =>
+                        next && update({ models: { ...settings.models, [id]: next } })
+                    }
+                >
+                    <SelectTrigger id="model" className="w-56">
+                        <SelectValue placeholder="Choose a model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {options.map((model) => (
+                            <SelectItem key={model.id} value={model.id}>
+                                {model.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            }
+        />
     );
 }
 
@@ -184,79 +208,91 @@ export function Account({ settings, update }: Props) {
     const use = (id: ProviderId) =>
         activate(id).catch((cause) => setNotice(toFailure(cause).message));
 
+    const inUse = PROVIDERS.find(({ id }) => id === settings.provider && isConnected(secrets, id));
+    const others = PROVIDERS.filter((provider) => provider !== inUse);
+
+    const describe = ({ id, about }: Provider) =>
+        id === "chatgpt" && isConnected(secrets, id)
+            ? `Using ChatGPT plan · ${secrets.chatgpt?.email ?? "Signed in"}`
+            : about;
+
+    const list = (
+        <ul className="divide-y rounded-lg border bg-card px-5">
+            {others.map((provider) => {
+                const { id } = provider;
+                const connected = isConnected(secrets, id);
+                return (
+                    <li key={id}>
+                        <div className="flex min-h-15 items-center gap-3 py-2.5">
+                            <Identity provider={provider} about={describe(provider)} />
+                            {connected && (
+                                <>
+                                    <Button variant="outline" onClick={() => disconnect(id)}>
+                                        Disconnect
+                                    </Button>
+                                    <Button onClick={() => use(id)}>Use this</Button>
+                                </>
+                            )}
+                            {!connected && editing !== id && (
+                                <Button
+                                    variant={id === "chatgpt" && !inUse ? "default" : "outline"}
+                                    aria-label={`Connect ${provider.name}`}
+                                    onClick={() => connect(provider)}
+                                >
+                                    {id === "chatgpt" ? "Continue with ChatGPT" : "Connect"}
+                                </Button>
+                            )}
+                        </div>
+                        {editing === id && (
+                            <KeyForm
+                                provider={provider}
+                                onSave={(key) => saveKey(id, key)}
+                                onCancel={() => setEditing(null)}
+                            />
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+
     return (
         <>
             {error && (
-                <p role="alert" className="mb-4 text-destructive">
+                <p
+                    role="alert"
+                    className="rounded-lg border border-destructive/50 bg-card px-5 py-3 text-destructive"
+                >
                     {error}
                 </p>
             )}
-            <ul className="divide-y border-y">
-                {PROVIDERS.map((provider) => {
-                    const { id } = provider;
-                    const connected = isConnected(secrets, id);
-                    const active = connected && settings.provider === id;
-                    return (
-                        <li key={id}>
-                            <div className="flex min-h-14 items-center gap-3 py-2">
-                                <ProviderLogo id={provider.logo} className="size-5 shrink-0" />
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 font-medium">
-                                        {provider.name}
-                                        {active && <Badge variant="success">In use</Badge>}
-                                    </div>
-                                    <p className="truncate text-sm text-muted-foreground">
-                                        {id === "chatgpt" && connected
-                                            ? `Using ChatGPT plan · ${secrets.chatgpt?.email ?? "Signed in"}`
-                                            : provider.about}
-                                    </p>
-                                </div>
-                                {connected && !active && (
-                                    <Button variant="outline" onClick={() => use(id)}>
-                                        Use
-                                    </Button>
-                                )}
-                                {connected && (
-                                    <Button variant="ghost" onClick={() => disconnect(id)}>
-                                        Disconnect
-                                    </Button>
-                                )}
-                                {!connected && editing !== id && (
-                                    <Button
-                                        variant={id === "chatgpt" ? "default" : "outline"}
-                                        aria-label={`Connect ${provider.name}`}
-                                        onClick={() => connect(provider)}
-                                    >
-                                        {id === "chatgpt" ? "Continue with ChatGPT" : "Connect"}
-                                    </Button>
-                                )}
-                            </div>
-                            {editing === id && (
-                                <KeyForm
-                                    provider={provider}
-                                    onSave={(key) => saveKey(id, key)}
-                                    onCancel={() => setEditing(null)}
-                                />
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
-            {settings.provider && isConnected(secrets, settings.provider) && (
-                <ModelSelect settings={settings} update={update} />
+            {inUse && (
+                <Box>
+                    <div className="flex items-center gap-3 pb-4">
+                        <Identity provider={inUse} about={describe(inUse)} inUse />
+                        {inUse.id === "chatgpt" && (
+                            <Button variant="outline" asChild>
+                                <a href={USAGE_URL} target="_blank" rel="noreferrer">
+                                    Manage usage
+                                </a>
+                            </Button>
+                        )}
+                        <Button variant="outline" onClick={() => disconnect(inUse.id)}>
+                            Disconnect
+                        </Button>
+                    </div>
+                    <div className="border-t pt-1 -mb-3">
+                        <ModelSelect settings={settings} update={update} />
+                    </div>
+                </Box>
             )}
-            {settings.provider === "chatgpt" && (
-                <p className="mt-3 text-sm text-muted-foreground">
-                    Summaries count towards your {providerOf("chatgpt").name} plan.{" "}
-                    <a
-                        href="https://chatgpt.com/settings/usage"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-primary underline-offset-4 hover:underline"
-                    >
-                        Manage usage
-                    </a>
-                </p>
+            {inUse ? (
+                <Collapsible>
+                    <CollapsibleTrigger className="h-8">Use another account</CollapsibleTrigger>
+                    <CollapsibleContent className="pt-2">{list}</CollapsibleContent>
+                </Collapsible>
+            ) : (
+                list
             )}
         </>
     );

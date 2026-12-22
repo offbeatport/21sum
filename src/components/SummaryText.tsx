@@ -1,6 +1,6 @@
 import { cn } from "obp-ui";
 import { Fragment, useMemo } from "react";
-import { type Inline, parseMarkdown } from "../lib/markdown";
+import { type Inline, citationsLast, parseMarkdown, withoutLabel } from "../lib/markdown";
 import type { Settings } from "../lib/settings";
 import type { Ref } from "../lib/types";
 import { Citation } from "./Citation";
@@ -10,12 +10,16 @@ type Props = {
     refs: Record<string, Ref>;
     settings: Pick<Settings, "textSize" | "font" | "spacing">;
     onLocate: (id: string) => void;
+    lede?: boolean;
 };
 
 const FONTS = { sans: "font-sans", serif: "font-serif", mono: "font-mono" };
 
-export function SummaryText({ text, refs, settings, onLocate }: Props) {
-    const blocks = useMemo(() => parseMarkdown(text), [text]);
+export function SummaryText({ text, refs, settings, onLocate, lede = false }: Props) {
+    const blocks = useMemo(
+        () => parseMarkdown(citationsLast(lede ? withoutLabel(text) : text)),
+        [text, lede],
+    );
     const relaxed = settings.spacing === "relaxed";
 
     const inline = (parts: Inline[]) =>
@@ -51,25 +55,36 @@ export function SummaryText({ text, refs, settings, onLocate }: Props) {
             className={cn(
                 "flex flex-col break-words",
                 FONTS[settings.font],
-                relaxed ? "gap-3" : "gap-2",
+                relaxed ? "gap-3.5" : "gap-2.5",
             )}
         >
             {blocks.map((block, i) => {
                 const key = `${i}${block.type}`;
                 if (block.type === "heading") {
                     return (
-                        <h2 key={key} className={cn("font-semibold", i > 0 && "mt-2")}>
+                        <h2 key={key} className={cn("font-semibold", i > 0 && "mt-2.5")}>
                             {inline(block.content)}
                         </h2>
                     );
                 }
-                if (block.type === "paragraph") return <p key={key}>{inline(block.content)}</p>;
+                if (block.type === "paragraph") {
+                    const leads = lede && i === 0;
+                    return (
+                        <p
+                            key={key}
+                            style={leads ? { fontSize: "1.14em", lineHeight: 1.45 } : undefined}
+                            className={cn(leads && "mb-1 font-medium text-pretty")}
+                        >
+                            {inline(block.content)}
+                        </p>
+                    );
+                }
                 const List = block.type === "bullets" ? "ul" : "ol";
                 return (
                     <List
                         key={key}
                         className={cn(
-                            "flex flex-col pl-5 marker:text-faint",
+                            "flex flex-col pl-4.5 marker:text-faint",
                             block.type === "bullets" ? "list-disc" : "list-decimal",
                             relaxed ? "gap-2" : "gap-1",
                         )}

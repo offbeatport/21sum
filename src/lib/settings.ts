@@ -44,6 +44,13 @@ Skip jokes, repetition and meta talk. If there is no discussion, summarise the t
     },
 ];
 
+export const TEMPLATE_HINTS: Record<string, string> = {
+    "tldr-points": "One sentence, then 3 to 5 short bullets.",
+    voices: "The main positions, who holds them and where they clash. Longer.",
+    points: "Only the takeaways, most important first.",
+    tldr: "One short paragraph.",
+};
+
 export const settingsSchema = z.object({
     provider: z.enum(PROVIDER_IDS).nullable().catch(null).default(null),
     models: z.record(z.string(), z.string()).catch({}).default({}),

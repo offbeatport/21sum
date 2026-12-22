@@ -3,6 +3,7 @@ import { useState } from "react";
 import { browser } from "wxt/browser";
 import type { Settings } from "../../lib/settings";
 import { normalizeSite, siteOrigins } from "../../lib/urls";
+import { Block, Box } from "./Section";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 
@@ -29,16 +30,11 @@ export function Automatic({ settings, update }: Props) {
         }
     };
 
-    const toggle = (
-        key: "autoReddit" | "autoHn" | "followOwn",
-        label: string,
-        description?: string,
-    ) => (
+    const toggle = (key: "autoReddit" | "autoHn", label: string) => (
         <SettingsRow
             id={key}
             toggle
             label={label}
-            description={description}
             control={
                 <Switch
                     id={key}
@@ -51,28 +47,26 @@ export function Automatic({ settings, update }: Props) {
 
     return (
         <>
-            <SettingsGroup>
-                {toggle("autoReddit", "Reddit posts")}
-                {toggle("autoHn", "Hacker News threads")}
-                {toggle(
-                    "followOwn",
-                    "Follow my own posts",
-                    "Open your post once and 21sum watches it for replies. Checking uses no tokens.",
-                )}
-            </SettingsGroup>
+            <Block title="Summarise by itself on">
+                <Box>
+                    <SettingsGroup>
+                        {toggle("autoReddit", "Reddit posts")}
+                        {toggle("autoHn", "Hacker News threads")}
+                    </SettingsGroup>
+                </Box>
+            </Block>
             <Field
                 id="sites"
                 label="Other sites"
-                hint="Type a site such as lobste.rs and press Enter. Anywhere else, press the toolbar icon."
+                hint="Press Enter after each one. Your browser asks for permission."
                 error={error}
-                className="mt-8"
             >
                 <ChipInput
                     id="sites"
                     value={settings.autoSites}
                     onValueChange={changeSites}
                     normalize={normalizeSite}
-                    placeholder="Add a site"
+                    placeholder="lobste.rs"
                 />
             </Field>
         </>

@@ -2,15 +2,15 @@ import { NumberField, SegmentedTabs, SettingsGroup, SettingsRow } from "obp-ui";
 import { SummaryText } from "../../components/SummaryText";
 import type { Settings } from "../../lib/settings";
 import { LayoutPicker } from "./LayoutPicker";
+import { Block, Box } from "./Section";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 
-const SAMPLE = `## Rewrites fail on schedule, not on code
-- **mkelly** ran two of them: both shipped, both a year late [1]
-- Several maintainers say the old system kept moving while they rebuilt it [2]
+const SAMPLE = `Full rewrites usually ship a year late. Most people here would replace the system piece by piece. [1][2]
 
-## Small replacements win
-- Swap one endpoint at a time and keep the old path live [3]`;
+- **mkelly** ran two of them: both shipped, both a year late [1]
+- The old system kept changing while they rebuilt it [2]
+- Swapping one endpoint at a time kept the old path live [3]`;
 
 const SAMPLE_REFS = {
     1: { id: "1", author: "mkelly", excerpt: "We did this twice. Both shipped, both a year late." },
@@ -31,55 +31,67 @@ export function Appearance({ settings, update }: Props) {
     );
     return (
         <>
-            <h3 className="mb-2 font-medium">Position</h3>
-            <LayoutPicker value={settings.layout} onChange={(layout) => update({ layout })} />
-            <h3 className="mt-8 mb-2 font-medium">Text</h3>
-            <div className="mb-4 border bg-card px-5 py-4" aria-label="Preview">
-                <SummaryText
-                    text={SAMPLE}
-                    refs={SAMPLE_REFS}
-                    settings={settings}
-                    onLocate={() => undefined}
-                />
-            </div>
-            <SettingsGroup>
-                <SettingsRow
-                    id="text-size"
-                    label="Text size"
-                    control={
-                        <NumberField
+            <Block title="Position">
+                <LayoutPicker value={settings.layout} onChange={(layout) => update({ layout })} />
+            </Block>
+            <Block title="Text">
+                <div className="rounded-t-lg border border-b-0 bg-card px-5 py-5">
+                    <SummaryText
+                        lede
+                        text={SAMPLE}
+                        refs={SAMPLE_REFS}
+                        settings={settings}
+                        onLocate={() => undefined}
+                    />
+                </div>
+                <Box className="rounded-t-none">
+                    <SettingsGroup>
+                        <SettingsRow
                             id="text-size"
-                            min={13}
-                            max={20}
-                            value={settings.textSize}
-                            onValueChange={(textSize) => textSize !== null && update({ textSize })}
+                            label="Text size"
+                            control={
+                                <NumberField
+                                    id="text-size"
+                                    min={13}
+                                    max={20}
+                                    value={settings.textSize}
+                                    onValueChange={(textSize) =>
+                                        textSize !== null && update({ textSize })
+                                    }
+                                />
+                            }
                         />
-                    }
-                />
-                <SettingsRow
-                    label="Font"
-                    control={choice("font", [
-                        { key: "sans", label: "Sans" },
-                        { key: "serif", label: "Serif" },
-                        { key: "mono", label: "Mono" },
-                    ])}
-                />
-                <SettingsRow
-                    label="Spacing"
-                    control={choice("spacing", [
-                        { key: "compact", label: "Compact" },
-                        { key: "relaxed", label: "Relaxed" },
-                    ])}
-                />
-                <SettingsRow
-                    label="Theme"
-                    control={choice("theme", [
-                        { key: "system", label: "System" },
-                        { key: "light", label: "Light" },
-                        { key: "dark", label: "Dark" },
-                    ])}
-                />
-            </SettingsGroup>
+                        <SettingsRow
+                            label="Font"
+                            control={choice("font", [
+                                { key: "sans", label: "Sans" },
+                                { key: "serif", label: "Serif" },
+                                { key: "mono", label: "Mono" },
+                            ])}
+                        />
+                        <SettingsRow
+                            label="Spacing"
+                            control={choice("spacing", [
+                                { key: "compact", label: "Compact" },
+                                { key: "relaxed", label: "Relaxed" },
+                            ])}
+                        />
+                    </SettingsGroup>
+                </Box>
+            </Block>
+            <Box>
+                <SettingsGroup>
+                    {" "}
+                    <SettingsRow
+                        label="Theme"
+                        control={choice("theme", [
+                            { key: "system", label: "System" },
+                            { key: "light", label: "Light" },
+                            { key: "dark", label: "Dark" },
+                        ])}
+                    />
+                </SettingsGroup>
+            </Box>
         </>
     );
 }

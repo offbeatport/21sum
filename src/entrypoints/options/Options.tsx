@@ -1,62 +1,132 @@
-import { useEffect } from "react";
+import {
+    IconBell,
+    IconBolt,
+    IconFileText,
+    IconLayoutSidebarRight,
+    IconUserCircle,
+} from "@tabler/icons-react";
+import { cn } from "obp-ui";
+import { useEffect, useState } from "react";
 import { type Follows, unreadThreads } from "../../lib/tracking";
 import { useSettings, useStored, useTheme } from "../../lib/ui";
 import { Account } from "./Account";
 import { Appearance } from "./Appearance";
 import { Automatic } from "./Automatic";
 import { Following } from "./Following";
-import { Section } from "./Section";
+import { Pane } from "./Section";
 import { Style } from "./Style";
+
+const PAGES = [
+    { id: "account", label: "Account", Icon: IconUserCircle },
+    { id: "summary", label: "Summary", Icon: IconFileText },
+    { id: "appearance", label: "Appearance", Icon: IconLayoutSidebarRight },
+    { id: "automatic", label: "When to run", Icon: IconBolt },
+    { id: "following", label: "Following", Icon: IconBell },
+] as const;
+
+type PageId = (typeof PAGES)[number]["id"];
+
+const currentPage = (): PageId =>
+    PAGES.find(({ id }) => id === location.hash.slice(1))?.id ?? "account";
+
+function usePage(): PageId {
+    const [page, setPage] = useState(currentPage);
+    useEffect(() => {
+        const onChange = () => {
+            setPage(currentPage());
+            scrollTo(0, 0);
+        };
+        addEventListener("hashchange", onChange);
+        return () => removeEventListener("hashchange", onChange);
+    }, []);
+    return page;
+}
+
+function Menu({ page, unread }: { page: PageId; unread: number }) {
+    return (
+        <nav aria-label="Settings" className="flex gap-0.5 overflow-x-auto md:flex-col">
+            {PAGES.map(({ id, label, Icon }) => (
+                <a
+                    key={id}
+                    href={`#${id}`}
+                    aria-current={page === id ? "page" : undefined}
+                    className={cn(
+                        "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        page === id
+                            ? "bg-accent text-accent-foreground"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    )}
+                >
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    {label}
+                    {id === "following" && unread > 0 && (
+                        <span className="ml-auto pl-2 text-sm text-primary tabular-nums">
+                            {unread}
+                        </span>
+                    )}
+                </a>
+            ))}
+        </nav>
+    );
+}
 
 export function Options() {
     const [settings, update] = useSettings();
     const follows = useStored<Follows>("local", "follows") ?? {};
+    const page = usePage();
     useTheme(settings?.theme);
-    const ready = settings !== null;
-
-    useEffect(() => {
-        const id = location.hash.slice(1);
-        if (ready && id) document.getElementById(id)?.scrollIntoView();
-    }, [ready]);
 
     if (!settings) return null;
-    const unread = unreadThreads(follows);
+    const props = { settings, update };
     return (
-        <div className="mx-auto max-w-2xl px-6 pt-10 pb-20">
-            <header className="flex items-center gap-3 pb-2">
-                <img src="/icon/48.png" alt="" className="size-8" />
-                <div>
-                    <h1 className="text-xl font-semibold">21sum</h1>
-                    <p className="text-muted-foreground">
-                        {settings.provider
-                            ? "Open a Reddit or Hacker News thread and the summary appears."
-                            : "Connect an account, then open any Reddit or Hacker News thread."}
-                    </p>
+        <div className="mx-auto flex max-w-4xl flex-col gap-6 px-6 pt-8 pb-20 md:flex-row md:gap-12 md:pt-14">
+            <aside className="shrink-0 md:sticky md:top-14 md:w-44 md:self-start">
+                <div className="mb-5 flex items-center gap-2.5 px-2.5">
+                    <img src="/icon/48.png" alt="" className="size-6" />
+                    <span className="text-lg font-semibold">21sum</span>
                 </div>
-            </header>
-            <Section id="account" title="Account">
-                <Account settings={settings} update={update} />
-            </Section>
-            <Section
-                id="following"
-                title="Following"
-                description={
-                    unread
-                        ? `${unread} ${unread === 1 ? "thread has" : "threads have"} new replies.`
-                        : undefined
-                }
-            >
-                <Following follows={follows} />
-            </Section>
-            <Section id="summary" title="Summary">
-                <Style settings={settings} update={update} />
-            </Section>
-            <Section id="appearance" title="Appearance">
-                <Appearance settings={settings} update={update} />
-            </Section>
-            <Section id="automatic" title="Summarise automatically">
-                <Automatic settings={settings} update={update} />
-            </Section>
+                <Menu page={page} unread={unreadThreads(follows)} />
+            </aside>
+            <main className="min-w-0 flex-1">
+                {page === "account" && (
+                    <Pane
+                        title="Account"
+                        description={
+                            settings.provider
+                                ? "You're set. Open a Reddit or Hacker News thread and the summary appears."
+                                : "Summaries run on your own AI account. Connect one to start."
+                        }
+                    >
+                        <Account {...props} />
+                    </Pane>
+                )}
+                {page === "summary" && (
+                    <Pane title="Summary" description="What you get when a page is summarised.">
+                        <Style {...props} />
+                    </Pane>
+                )}
+                {page === "appearance" && (
+                    <Pane title="Appearance" description="Where the summary sits and how it reads.">
+                        <Appearance {...props} />
+                    </Pane>
+                )}
+                {page === "automatic" && (
+                    <Pane
+                        title="When to run"
+                        description="Anywhere else, press the toolbar icon or Alt+Shift+S."
+                    >
+                        <Automatic {...props} />
+                    </Pane>
+                )}
+                {page === "following" && (
+                    <Pane
+                        title="Following"
+                        description="The toolbar icon shows a badge when these threads get new replies. Checking uses no tokens."
+                    >
+                        <Following follows={follows} {...props} />
+                    </Pane>
+                )}
+            </main>
         </div>
     );
 }

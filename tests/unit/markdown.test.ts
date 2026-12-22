@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown, withoutCitations } from "../../src/lib/markdown";
+import {
+    citationsLast,
+    parseInline,
+    parseMarkdown,
+    withoutCitations,
+    withoutLabel,
+} from "../../src/lib/markdown";
 
 describe("markdown", () => {
     it("reads headings, lists and citations", () => {
@@ -39,5 +45,22 @@ describe("markdown", () => {
             { type: "text", text: "a snake_case_name" },
         ]);
         expect(withoutCitations("Yes [1][2]. No [3, 4].")).toBe("Yes. No.");
+    });
+});
+
+describe("tidying", () => {
+    it("drops the TL;DR label, also while it is still arriving", () => {
+        expect(withoutLabel("**TL;DR:** Ship small.")).toBe("Ship small.");
+        expect(withoutLabel("TL;DR: Ship small.")).toBe("Ship small.");
+        expect(withoutLabel("**TL;")).toBe("");
+        expect(withoutLabel("**mkelly** shipped")).toBe("**mkelly** shipped");
+    });
+
+    it("puts sources after the full stop", () => {
+        expect(citationsLast("It shipped late [1][2].")).toBe("It shipped late. [1][2]");
+        expect(citationsLast("Late [1], but done [2].\nNext")).toBe(
+            "Late, [1] but done. [2]\nNext",
+        );
+        expect(citationsLast("Version [1].5 stays")).toBe("Version [1].5 stays");
     });
 });

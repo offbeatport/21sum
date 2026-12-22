@@ -10,7 +10,7 @@ test("summarises a thread by itself, links back, and reuses the result", async (
     await page.goto(THREAD);
     const panel = await panelOf(page);
     await expect(panel.getByRole("heading", { name: "Small steps win" })).toBeVisible();
-    await expect(panel.getByText("3 of 4 comments · gpt-6-luna · 1.2k tokens")).toBeVisible();
+    await expect(panel.getByText("3 of 4 comments · 1.2k tokens")).toBeVisible();
 
     await panel.getByRole("button", { name: "Go to comment 3 by ostrava" }).click();
     await expect(page.locator("[id='103']")).toBeInViewport();

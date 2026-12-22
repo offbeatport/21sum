@@ -1,8 +1,13 @@
+import { IconPlus } from "@tabler/icons-react";
 import {
     Button,
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
     Field,
-    FieldGroup,
     Input,
+    RadioCard,
+    RadioCards,
     SegmentedTabs,
     Select,
     SelectContent,
@@ -16,9 +21,11 @@ import {
 import {
     BUILT_IN_TEMPLATES,
     type Settings,
+    TEMPLATE_HINTS,
     type Template,
     activeTemplate,
 } from "../../lib/settings";
+import { Block, Box } from "./Section";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 
@@ -64,133 +71,140 @@ export function Style({ settings, update }: Props) {
         });
 
     return (
-        <FieldGroup>
-            <Field
-                id="template"
-                label="Style"
+        <>
+            <Block
+                title="Style"
                 action={
-                    <Button variant="link" size="sm" className="h-auto p-0" onClick={add}>
+                    <Button variant="outline" size="sm" onClick={add}>
+                        <IconPlus />
                         New style
                     </Button>
                 }
             >
-                <Select
+                <RadioCards
+                    aria-label="Style"
                     value={template.id}
-                    onValueChange={(id) => id && update({ templateId: id })}
+                    onValueChange={(id) => update({ templateId: id as string })}
                 >
-                    <SelectTrigger id="template" className="w-full">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {settings.templates.map((item) => (
-                            <SelectItem key={item.id} value={item.id}>
-                                {item.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </Field>
-            {!original && (
-                <Field id="template-name" label="Name">
-                    <Input
-                        id="template-name"
-                        value={template.name}
-                        onChange={(event) => change({ name: event.target.value })}
-                    />
-                </Field>
-            )}
-            <Field
-                id="prompt"
-                label="Prompt"
-                hint="The page and its comments are added for you."
-                action={
-                    original ? (
-                        edited && (
-                            <Button
-                                variant="link"
-                                size="sm"
-                                className="h-auto p-0"
-                                onClick={() => change({ prompt: original.prompt })}
+                    {settings.templates.map(({ id, name }) => (
+                        <RadioCard
+                            key={id}
+                            value={id}
+                            title={name || "Untitled"}
+                            description={TEMPLATE_HINTS[id] ?? "Your own style."}
+                        />
+                    ))}
+                </RadioCards>
+                <Collapsible key={template.id} defaultOpen={!original} className="mt-3">
+                    <CollapsibleTrigger className="h-8">
+                        {original ? "Edit the instructions" : "Name and instructions"}
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                        <Box className="mt-2 flex flex-col gap-4">
+                            {!original && (
+                                <Field id="template-name" label="Name">
+                                    <Input
+                                        id="template-name"
+                                        value={template.name}
+                                        onChange={(event) => change({ name: event.target.value })}
+                                    />
+                                </Field>
+                            )}
+                            <Field
+                                id="prompt"
+                                label="Instructions for the AI"
+                                hint="The page and its comments are added for you."
                             >
-                                Restore original
-                            </Button>
-                        )
-                    ) : (
-                        <Button
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0 text-destructive"
-                            onClick={remove}
-                        >
-                            Delete style
-                        </Button>
-                    )
-                }
-            >
-                <Textarea
-                    id="prompt"
-                    rows={9}
-                    value={template.prompt}
-                    onChange={(event) => change({ prompt: event.target.value })}
-                />
-            </Field>
-            <SettingsGroup>
-                <SettingsRow
-                    label="Length"
-                    control={
-                        <SegmentedTabs
-                            active={settings.length}
-                            onSelect={(length) => update({ length: length as Settings["length"] })}
-                            tabs={[
-                                { key: "short", label: "Short" },
-                                { key: "medium", label: "Medium" },
-                                { key: "long", label: "Long" },
-                            ]}
-                        />
-                    }
-                />
-                <SettingsRow
-                    label="How much to read"
-                    description="Long threads are trimmed to the comments that matter most. About 8k, 24k or 120k tokens at most."
-                    control={
-                        <SegmentedTabs
-                            active={settings.readLimit}
-                            onSelect={(readLimit) =>
-                                update({ readLimit: readLimit as Settings["readLimit"] })
-                            }
-                            tabs={[
-                                { key: "light", label: "Light" },
-                                { key: "standard", label: "Standard" },
-                                { key: "full", label: "Full" },
-                            ]}
-                        />
-                    }
-                />
-                <SettingsRow
-                    id="language"
-                    label="Language"
-                    control={
-                        <Select
-                            value={settings.language || SAME}
-                            onValueChange={(value) =>
-                                update({ language: !value || value === SAME ? "" : value })
-                            }
-                        >
-                            <SelectTrigger id="language" className="w-44">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={SAME}>Same as the page</SelectItem>
-                                {LANGUAGES.map((language) => (
-                                    <SelectItem key={language} value={language}>
-                                        {language}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    }
-                />
-            </SettingsGroup>
-        </FieldGroup>
+                                <Textarea
+                                    id="prompt"
+                                    rows={7}
+                                    value={template.prompt}
+                                    onChange={(event) => change({ prompt: event.target.value })}
+                                />
+                            </Field>
+                            {edited && (
+                                <Button
+                                    variant="outline"
+                                    className="self-start"
+                                    onClick={() => change({ prompt: original.prompt })}
+                                >
+                                    Restore original
+                                </Button>
+                            )}
+                            {!original && (
+                                <Button
+                                    variant="destructive-outline"
+                                    className="self-start"
+                                    onClick={remove}
+                                >
+                                    Delete style
+                                </Button>
+                            )}
+                        </Box>
+                    </CollapsibleContent>
+                </Collapsible>
+            </Block>
+            <Box>
+                <SettingsGroup>
+                    <SettingsRow
+                        label="Length"
+                        control={
+                            <SegmentedTabs
+                                active={settings.length}
+                                onSelect={(length) =>
+                                    update({ length: length as Settings["length"] })
+                                }
+                                tabs={[
+                                    { key: "short", label: "Short" },
+                                    { key: "medium", label: "Medium" },
+                                    { key: "long", label: "Long" },
+                                ]}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        label="Comments to read"
+                        description="Reading more costs more: up to 8k, 24k or 120k tokens. Long threads keep the top comments."
+                        control={
+                            <SegmentedTabs
+                                active={settings.readLimit}
+                                onSelect={(readLimit) =>
+                                    update({ readLimit: readLimit as Settings["readLimit"] })
+                                }
+                                tabs={[
+                                    { key: "light", label: "Fewer" },
+                                    { key: "standard", label: "Standard" },
+                                    { key: "full", label: "Most" },
+                                ]}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        id="language"
+                        label="Language"
+                        control={
+                            <Select
+                                value={settings.language || SAME}
+                                onValueChange={(value) =>
+                                    update({ language: !value || value === SAME ? "" : value })
+                                }
+                            >
+                                <SelectTrigger id="language" className="w-44">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={SAME}>Same as the page</SelectItem>
+                                    {LANGUAGES.map((language) => (
+                                        <SelectItem key={language} value={language}>
+                                            {language}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        }
+                    />
+                </SettingsGroup>
+            </Box>
+        </>
     );
 }

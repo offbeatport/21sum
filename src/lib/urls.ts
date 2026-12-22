@@ -1,3 +1,4 @@
+import { onHost, siteOf } from "./sites";
 import type { PageDoc } from "./types";
 
 const REDDIT_THREAD = /^\/(?:r|user|u)\/[^/]+\/comments\/([a-z0-9]+)/i;
@@ -30,8 +31,9 @@ export function normalizeSite(raw: string): string {
 
 export function matchesSite(raw: string, sites: string[]): boolean {
     if (!URL.canParse(raw)) return false;
-    const host = new URL(raw).hostname;
-    return sites.some((site) => host === site || host.endsWith(`.${site}`));
+    const { hostname, pathname } = new URL(raw);
+    if (!sites.some((site) => onHost(hostname, site))) return false;
+    return siteOf(hostname)?.page.test(pathname) ?? true;
 }
 
 export function siteOrigins(site: string): string[] {

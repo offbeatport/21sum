@@ -8,7 +8,7 @@ Browser extension (WXT, MV3, React 19, obp-ui). No server.
 - `src/entrypoints/page.ts`: injected on demand; reads the page and mounts the panel. No React, no secrets.
 - `src/entrypoints/panel`: the summary, an extension page in an iframe, so site CSS and scripts can't reach it.
 - `src/entrypoints/options`: settings.
-- `src/lib/extract`: one reader per site. `src/lib/prompt.ts`: comment selection, token budget, citations.
+- `src/lib/extract`: one reader per site; `forum.ts` reads most discussion sites from a selector table. `src/lib/sites.ts`: suggested sites and which of their pages count. `src/lib/prompt.ts`: comment selection, token budget, citations.
 
 ## Rules
 

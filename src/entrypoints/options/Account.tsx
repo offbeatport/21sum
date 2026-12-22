@@ -283,6 +283,16 @@ export function Account({ settings, update }: Props) {
                     </div>
                     <div className="border-t pt-1 -mb-3">
                         <ModelSelect settings={settings} update={update} />
+                        <SettingsRow
+                            className="border-t"
+                            label="Where it runs by itself"
+                            description="Reddit and Hacker News to start. Add more if you like."
+                            control={
+                                <Button variant="outline" asChild>
+                                    <a href="#automatic">Choose sites</a>
+                                </Button>
+                            }
+                        />
                     </div>
                 </Box>
             )}

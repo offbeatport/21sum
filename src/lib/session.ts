@@ -185,6 +185,7 @@ export function openSession(port: Port): void {
 
 function commentUrl(page: PageDoc, id: string): string {
     if (page.site === "hn") return `https://news.ycombinator.com/item?id=${id}`;
+    if (page.site === "web") return `${page.url.replace(/#.*$/, "")}#${id}`;
     return `${page.url.replace(/\/?$/, "/")}${id.replace(/^t1_/, "")}/`;
 }
 

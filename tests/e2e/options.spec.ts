@@ -60,3 +60,21 @@ test("shows the keyboard shortcut and opens the browser's own editor", async ({
     await page.getByRole("button", { name: "Change keyboard shortcut" }).click();
     await expect.poll(async () => (await opened).url()).toContain("extensions/shortcuts");
 });
+
+test("lists sites to run on, all off until picked", async ({ context, origin }, info) => {
+    const page = await context.newPage();
+    await page.goto(`${origin}/options.html#automatic`);
+    const boxes = page.getByRole("checkbox");
+    await expect(boxes).toHaveCount(13);
+    for (const box of await boxes.all()) await expect(box).not.toBeChecked();
+    const worker = await workerOf(context);
+    await worker.evaluate(() =>
+        chrome.storage.local.set({ settings: { autoSites: ["lobste.rs", "example.com"] } }),
+    );
+    await expect(page.getByRole("checkbox", { name: "Lobsters" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Remove example.com" })).toBeAttached();
+    await expect(page.getByRole("button", { name: "Remove lobste.rs" })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("sites.png"), fullPage: true });
+    await page.getByRole("checkbox", { name: "Lobsters" }).click();
+    await expect(page.getByRole("checkbox", { name: "Lobsters" })).not.toBeChecked();
+});

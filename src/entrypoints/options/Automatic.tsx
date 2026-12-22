@@ -1,7 +1,8 @@
-import { ChipInput, Field, SettingsGroup, SettingsRow, Switch } from "obp-ui";
+import { Checkbox, ChipInput, Field, SettingsGroup, SettingsRow, Switch } from "obp-ui";
 import { useState } from "react";
 import { browser } from "wxt/browser";
 import type { Settings } from "../../lib/settings";
+import { SITES, type Site } from "../../lib/sites";
 import { normalizeSite, siteOrigins } from "../../lib/urls";
 import { Block, Box } from "./Section";
 import { Shortcut } from "./Shortcut";
@@ -31,6 +32,37 @@ export function Automatic({ settings, update }: Props) {
         }
     };
 
+    const isListed = (site: string) => SITES.some(({ host }) => host === site);
+    const picked = settings.autoSites.filter(isListed);
+    const custom = settings.autoSites.filter((site) => !isListed(site));
+
+    const pick = (host: string, on: boolean) =>
+        changeSites(
+            on ? [...settings.autoSites, host] : settings.autoSites.filter((site) => site !== host),
+        );
+
+    const suggestions = (title: string, kind: Site["kind"]) => (
+        <fieldset>
+            <legend className="mb-2 text-sm text-muted-foreground">{title}</legend>
+            <div className="grid grid-cols-2 gap-x-6 sm:grid-cols-3">
+                {SITES.filter((site) => site.kind === kind).map(({ host, name }) => (
+                    <label
+                        key={host}
+                        htmlFor={host}
+                        className="flex h-8 cursor-pointer items-center gap-2.5"
+                    >
+                        <Checkbox
+                            id={host}
+                            checked={picked.includes(host)}
+                            onCheckedChange={(on) => pick(host, on === true)}
+                        />
+                        {name}
+                    </label>
+                ))}
+            </div>
+        </fieldset>
+    );
+
     const toggle = (key: "autoReddit" | "autoHn", label: string) => (
         <SettingsRow
             id={key}
@@ -56,18 +88,28 @@ export function Automatic({ settings, update }: Props) {
                     </SettingsGroup>
                 </Box>
             </Block>
+            <Block title="More sites">
+                <Box className="flex flex-col gap-5">
+                    {suggestions("Discussions", "discussion")}
+                    {suggestions("Articles", "article")}
+                    <p className="text-sm text-pretty text-muted-foreground">
+                        Runs on threads and articles only, not on front pages. Each summary uses
+                        your AI account, so pick the ones you read often.
+                    </p>
+                    {error && <p className="text-destructive">{error}</p>}
+                </Box>
+            </Block>
             <Field
                 id="sites"
-                label="Other sites"
-                hint="Press Enter after each one. Your browser asks for permission."
-                error={error}
+                label="Any other site"
+                hint="Press Enter after each one. Runs on every long page there."
             >
                 <ChipInput
                     id="sites"
-                    value={settings.autoSites}
-                    onValueChange={changeSites}
+                    value={custom}
+                    onValueChange={(sites) => changeSites([...picked, ...sites])}
                     normalize={normalizeSite}
-                    placeholder="lobste.rs"
+                    placeholder="example.com"
                 />
             </Field>
             <Box>

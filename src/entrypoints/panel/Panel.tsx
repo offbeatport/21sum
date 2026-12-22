@@ -91,7 +91,8 @@ export function Panel() {
     }, [shape, settings?.templateId, page, view, run]);
 
     if (!settings) return null;
-    const isThread = Boolean(page?.isThread && page.site !== "web");
+    const isThread = Boolean(page?.isThread);
+    const canFollow = isThread && page?.site !== "web";
     const usesPlan = settings.provider === "chatgpt";
     const locate = (id: string) => send({ type: "locate", id });
     const connect = () => send({ type: "options", section: "account" });
@@ -119,7 +120,7 @@ export function Panel() {
                     </SelectContent>
                 </Select>
                 <div className="flex-1" />
-                {isThread && page && (
+                {canFollow && page && (
                     <Tip tip={page.following ? "Stop following" : "Get a badge for new replies"}>
                         <Button
                             variant="ghost"

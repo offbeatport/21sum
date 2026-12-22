@@ -82,3 +82,22 @@ export function citationsLast(source: string): string {
         (_, cites: string, mark: string) => `${mark} ${cites.trim()}`,
     );
 }
+
+type Cite = Extract<Inline, { type: "cite" }>;
+export type Glued = { type: "glued"; word: string; cites: Cite[] };
+
+export function keepCitesWithWord(parts: Inline[]): (Inline | Glued)[] {
+    const out: (Inline | Glued)[] = [];
+    for (const part of parts) {
+        const last = out.at(-1);
+        if (part.type !== "cite") out.push(part);
+        else if (last?.type === "glued") last.cites.push(part);
+        else if (last?.type === "text" && last.text.trim()) {
+            const text = last.text.trimEnd();
+            const start = text.search(/\S+$/);
+            out[out.length - 1] = { type: "text", text: text.slice(0, start) };
+            out.push({ type: "glued", word: text.slice(start), cites: [part] });
+        } else out.push(part);
+    }
+    return out;
+}

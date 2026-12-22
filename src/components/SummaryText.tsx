@@ -1,6 +1,12 @@
 import { cn } from "obp-ui";
 import { Fragment, useMemo } from "react";
-import { type Inline, citationsLast, parseMarkdown, withoutLabel } from "../lib/markdown";
+import {
+    type Inline,
+    citationsLast,
+    keepCitesWithWord,
+    parseMarkdown,
+    withoutLabel,
+} from "../lib/markdown";
 import type { Settings } from "../lib/settings";
 import type { Ref } from "../lib/types";
 import { Citation } from "./Citation";
@@ -22,14 +28,21 @@ export function SummaryText({ text, refs, settings, onLocate, lede = false }: Pr
     );
     const relaxed = settings.spacing === "relaxed";
 
+    const cite = (id: string, key: string) => {
+        const ref = refs[id];
+        return ref && <Citation key={key} number={id} source={ref} onLocate={onLocate} />;
+    };
+
     const inline = (parts: Inline[]) =>
-        parts.map((part, i) => {
+        keepCitesWithWord(parts).map((part, i) => {
             const key = `${i}${part.type}`;
-            if (part.type === "cite") {
-                const ref = refs[part.id];
-                return ref ? (
-                    <Citation key={key} number={part.id} source={ref} onLocate={onLocate} />
-                ) : null;
+            if (part.type === "cite") return cite(part.id, key);
+            if (part.type === "glued") {
+                return (
+                    <span key={key} className="whitespace-nowrap">
+                        {part.word} {part.cites.map(({ id }, n) => cite(id, `${n}${id}`))}
+                    </span>
+                );
             }
             if (part.type === "bold") {
                 return (

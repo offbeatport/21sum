@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { apiError } from "../../src/lib/failure";
 import { chatGptUrl, checkClaims } from "../../src/lib/oauth";
 import { defaultModel, parseModels, readStep, requestBody } from "../../src/lib/providers";
+import { SITES } from "../../src/lib/sites";
 import { readEvents } from "../../src/lib/sse";
 import { nextVisit, unreadOf } from "../../src/lib/tracking";
 import { identify, matchesSite, normalizeSite } from "../../src/lib/urls";
@@ -167,7 +168,45 @@ describe("urls", () => {
     it("matches sites by host", () => {
         expect(normalizeSite("https://www.Lobste.rs/s/1")).toBe("lobste.rs");
         expect(normalizeSite("nope")).toBe("");
-        expect(matchesSite("https://a.lobste.rs/x", ["lobste.rs"])).toBe(true);
-        expect(matchesSite("https://notlobste.rs/x", ["lobste.rs"])).toBe(false);
+        expect(matchesSite("https://a.example.com/x", ["example.com"])).toBe(true);
+        expect(matchesSite("https://notexample.com/x", ["example.com"])).toBe(false);
+    });
+
+    it("runs on threads and articles of listed sites, not on their front pages", () => {
+        const runs = (url: string) =>
+            matchesSite(
+                url,
+                SITES.map(({ host }) => host),
+            );
+        for (const url of [
+            "https://lobste.rs/s/ptiq4n/docs",
+            "https://stackoverflow.com/questions/11227809/why",
+            "https://unix.stackexchange.com/questions/5/x",
+            "https://tildes.net/~hobbies/1xfa/if_you_had",
+            "https://www.lesswrong.com/posts/3375SZNGA5dKHQMie/title",
+            "https://dev.to/thethirdcup/whats-your-animal-1o94",
+            "https://someone.substack.com/p/a-post",
+            "https://medium.com/@karpathy/software-2-0-a64152b37c35",
+            "https://en.wikipedia.org/wiki/Hacker_News",
+            "https://arstechnica.com/ai/2026/12/drone-swarm/",
+            "https://techcrunch.com/2026/12/15/three-investors/",
+            "https://www.theguardian.com/world/2026/dec/22/bunker",
+            "https://www.bbc.com/news/articles/c65yy50xly3lo",
+        ]) {
+            expect(runs(url), url).toBe(true);
+        }
+        for (const url of [
+            "https://lobste.rs/",
+            "https://stackoverflow.com/questions",
+            "https://tildes.net/~hobbies",
+            "https://www.lesswrong.com/",
+            "https://dev.to/thethirdcup",
+            "https://en.wikipedia.org/wiki/Main_Page",
+            "https://en.wikipedia.org/wiki/Special:Search",
+            "https://www.bbc.com/news",
+            "https://www.theguardian.com/international",
+        ]) {
+            expect(runs(url), url).toBe(false);
+        }
     });
 });

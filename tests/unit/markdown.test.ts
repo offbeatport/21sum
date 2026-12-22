@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     citationsLast,
+    keepCitesWithWord,
     parseInline,
     parseMarkdown,
     withoutCitations,
@@ -62,5 +63,20 @@ describe("tidying", () => {
             "Late, [1] but done. [2]\nNext",
         );
         expect(citationsLast("Version [1].5 stays")).toBe("Version [1].5 stays");
+    });
+
+    it("keeps sources on the same line as the last word", () => {
+        expect(keepCitesWithWord(parseInline("Both shipped late [1][2]"))).toEqual([
+            { type: "text", text: "Both shipped " },
+            {
+                type: "glued",
+                word: "late",
+                cites: [
+                    { type: "cite", id: "1" },
+                    { type: "cite", id: "2" },
+                ],
+            },
+        ]);
+        expect(keepCitesWithWord(parseInline("**mkelly** [1]")).at(-1)?.type).toBe("cite");
     });
 });

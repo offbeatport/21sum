@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseHTML } from "linkedom";
 import { describe, expect, it } from "vitest";
+import { parseForum } from "../../src/lib/extract/forum";
 import { parseHn } from "../../src/lib/extract/hn";
 import { parseRedditDom, parseRedditJson } from "../../src/lib/extract/reddit";
 
@@ -93,5 +94,44 @@ describe("Reddit", () => {
             ["t1_a", "One", 7],
             ["t1_b", "Two", 2],
         ]);
+    });
+});
+
+describe("other discussion sites", () => {
+    const lobsters = load(`<html><head><title>Docs</title></head><body>
+        <div class="story"><a class="u-url" href="https://example.com/a">Docs</a></div>
+        <ol><li class="comments_subtree"><div id="c_a" class="comment">
+            <a class="upvoter">38</a><div class="byline">
+            <a aria-hidden="true" href="/~ann"><img></a><a href="/~ann">ann</a></div>
+            <div class="comment_text"><p>Start small.</p></div></div>
+            <ol><li class="comments_subtree"><div id="c_b" class="comment">
+                <div class="byline"><a href="/~bo">bo</a></div>
+                <div class="comment_text"><p>Agreed.</p></div></div></li></ol>
+        </li></ol></body></html>`);
+
+    it("reads replies with their author, nesting and votes", () => {
+        const page = parseForum(lobsters, "lobste.rs", "web:x", "https://lobste.rs/s/x");
+        expect(page).toMatchObject({ body: "Links to: https://example.com/a", total: 2 });
+        expect(page?.comments).toMatchObject([
+            { id: "c_a", author: "ann", depth: 0, score: 38, text: "Start small." },
+            { id: "c_b", author: "bo", depth: 1, score: null, text: "Agreed." },
+        ]);
+    });
+
+    it("keeps a nested reply out of its parent", () => {
+        const doc = load(`<body><article class="comment" id="comment-1">
+            <a class="link-user">ann</a><div class="comment-text">One</div>
+            <article class="comment" id="comment-2"><a class="link-user">bo</a>
+            <div class="comment-text">Two</div></article></article></body>`);
+        const page = parseForum(doc, "tildes.net", "k", "u");
+        expect(page?.comments.map(({ author, depth, text }) => [author, depth, text])).toEqual([
+            ["ann", 0, "One"],
+            ["bo", 1, "Two"],
+        ]);
+    });
+
+    it("leaves unknown sites and changed layouts to the article reader", () => {
+        expect(parseForum(lobsters, "example.com", "k", "u")).toBeNull();
+        expect(parseForum(load("<body><p>Hi</p></body>"), "lobste.rs", "k", "u")).toBeNull();
     });
 });

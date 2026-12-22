@@ -1,6 +1,7 @@
 import { NumberField, SegmentedTabs, SettingsGroup, SettingsRow } from "obp-ui";
 import { SummaryText } from "../../components/SummaryText";
 import type { Settings } from "../../lib/settings";
+import { LayoutPicker } from "./LayoutPicker";
 
 type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 
@@ -18,7 +19,7 @@ const SAMPLE_REFS = {
 };
 
 export function Appearance({ settings, update }: Props) {
-    const choice = <Key extends "layout" | "font" | "spacing" | "theme">(
+    const choice = <Key extends "font" | "spacing" | "theme">(
         key: Key,
         tabs: { key: Settings[Key]; label: string }[],
     ) => (
@@ -30,7 +31,10 @@ export function Appearance({ settings, update }: Props) {
     );
     return (
         <>
-            <div className="mb-8 border bg-card px-5 py-4" aria-label="Preview">
+            <h3 className="mb-2 font-medium">Position</h3>
+            <LayoutPicker value={settings.layout} onChange={(layout) => update({ layout })} />
+            <h3 className="mt-8 mb-2 font-medium">Text</h3>
+            <div className="mb-4 border bg-card px-5 py-4" aria-label="Preview">
                 <SummaryText
                     text={SAMPLE}
                     refs={SAMPLE_REFS}
@@ -39,15 +43,6 @@ export function Appearance({ settings, update }: Props) {
                 />
             </div>
             <SettingsGroup>
-                <SettingsRow
-                    label="Position"
-                    description="Beside the page, in a floating card, or above the comments."
-                    control={choice("layout", [
-                        { key: "side", label: "Side" },
-                        { key: "card", label: "Card" },
-                        { key: "inline", label: "In page" },
-                    ])}
-                />
                 <SettingsRow
                     id="text-size"
                     label="Text size"

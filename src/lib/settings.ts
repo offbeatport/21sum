@@ -63,7 +63,7 @@ export const settingsSchema = z.object({
     length: z.enum(["short", "medium", "long"]).catch("medium").default("medium"),
     language: z.string().catch("").default(""),
     readLimit: z.enum(["light", "standard", "full"]).catch("standard").default("standard"),
-    layout: z.enum(["side", "card", "inline"]).catch("side").default("side"),
+    layout: z.enum(["side", "card", "inline"]).catch("card").default("card"),
     textSize: z.number().min(13).max(20).catch(15).default(15),
     font: z.enum(["sans", "serif", "mono"]).catch("sans").default("sans"),
     spacing: z.enum(["compact", "relaxed"]).catch("relaxed").default("relaxed"),

@@ -28,7 +28,7 @@ const FLOAT = "position:fixed;z-index:2147483646;overflow:hidden;";
 
 const STYLES: Record<Layout | "sheet", string> = {
     side: `${FLOAT}top:0;right:0;bottom:0;width:${SIDE_WIDTH}px;border-left:${LINE};`,
-    card: `${FLOAT}right:16px;bottom:16px;width:400px;height:min(600px,calc(100vh - 32px));border:${LINE};border-radius:6px;box-shadow:0 4px 16px rgb(0 0 0 / 0.16);`,
+    card: `${FLOAT}right:16px;bottom:16px;width:400px;height:min(600px,calc(100vh - 32px));border:${LINE};border-radius:14px;box-shadow:0 16px 48px rgb(0 0 0 / 0.24);`,
     sheet: `${FLOAT}left:0;right:0;bottom:0;height:60vh;border-top:${LINE};`,
     inline: `position:relative;display:block;box-sizing:border-box;width:calc(100% - 16px);max-width:820px;height:160px;margin:16px 8px;border:${LINE};border-radius:6px;overflow:hidden;`,
 };
@@ -70,7 +70,7 @@ function unmount() {
 function mount(target: Target, layout: Layout) {
     unmount();
     const anchor = layout === "inline" ? inlineAnchor() : null;
-    const wanted = layout === "inline" && !anchor ? "side" : layout;
+    const wanted = layout === "inline" && !anchor ? "card" : layout;
     const shape = wanted !== "inline" && innerWidth < NARROW ? "sheet" : wanted;
     const token = crypto.randomUUID();
     const host = document.createElement("sum21-panel");

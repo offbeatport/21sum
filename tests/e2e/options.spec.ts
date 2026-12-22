@@ -9,8 +9,9 @@ test("shows each panel position as a picture and saves the choice", async ({
     await page.goto(`${origin}/options.html#appearance`);
     const picker = page.getByRole("radiogroup", { name: "Position" });
     await expect(picker.locator("svg[viewBox='0 0 160 100']")).toHaveCount(3);
-    await picker.getByRole("radio", { name: "Card" }).click();
     await expect(picker.getByRole("radio", { name: "Card" })).toBeChecked();
+    await picker.getByRole("radio", { name: "Side" }).click();
+    await expect(picker.getByRole("radio", { name: "Side" })).toBeChecked();
     const worker = await workerOf(context);
     await expect
         .poll(() =>
@@ -20,7 +21,7 @@ test("shows each panel position as a picture and saves the choice", async ({
                         ?.layout,
             ),
         )
-        .toBe("card");
+        .toBe("side");
     for (const colorScheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme });
         await page.screenshot({ path: info.outputPath(`${colorScheme}.png`), fullPage: true });

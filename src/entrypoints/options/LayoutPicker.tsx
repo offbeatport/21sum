@@ -5,8 +5,8 @@ type Props = { value: Layout; onChange: (layout: Layout) => void };
 type Box = { x: number; y: number; width: number; height: number };
 
 const CHOICES: { layout: Layout; title: string; description: string }[] = [
-    { layout: "side", title: "Side", description: "Full height, beside the page." },
     { layout: "card", title: "Card", description: "Floats in the bottom corner." },
+    { layout: "side", title: "Side", description: "Full height, beside the page." },
     { layout: "inline", title: "In page", description: "Above the comments." },
 ];
 

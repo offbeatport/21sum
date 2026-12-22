@@ -18,7 +18,7 @@ Open a long Reddit post or Hacker News thread and 21sum gives you the point in o
 - Ask more. "Where do people disagree?" Keep asking in the same panel.
 - Come back later. See only what is new since your last visit.
 - Follow threads. Get a badge when there are new replies, including on your own posts.
-- Read anywhere. Press the icon on any page, or pick more sites to run on.
+- Read anywhere. Press the icon or a shortcut on any page, or pick sites where it opens by itself.
 - Make it yours. Choose the style, length, language, position and text size.
 
 You need your own AI account: a ChatGPT plan, OpenRouter, or an API key for Claude, Gemini, Grok or OpenAI. Summaries
@@ -41,7 +41,7 @@ Summarise the web page or discussion the user is reading, and answer questions a
 | `activeTab` | Summarises the current page when the user presses the toolbar icon or shortcut. |
 | `alarms` | Checks followed threads for new replies about every 30 minutes. |
 | `webNavigation` | Catches the return address at the end of the ChatGPT or OpenRouter sign-in. It is used for nothing else. |
-| Reddit, Hacker News | Summarises threads when they open and checks followed threads for replies. |
+| Reddit, Hacker News | Reads long threads in full and checks followed threads for replies. |
 | `api.openai.com`, `auth.openai.com` | Signs in to ChatGPT and gets the summaries. |
 | All sites (optional) | Asked for one site at a time, when the user adds that site or connects another AI provider. |
 
@@ -54,5 +54,6 @@ personal communications where the page contains them. Not sold, not used for unr
 
 ## Notes for reviewers
 
-An AI account is needed to see a summary. Connect one under Account, then open a Hacker News thread. Build with
+An AI account is needed to see a summary. Connect one under Account, then open a Hacker News
+thread and press the toolbar icon. Build with
 `pnpm install` and `pnpm zip`.

@@ -14,7 +14,9 @@ import { Appearance } from "./Appearance";
 import { Automatic } from "./Automatic";
 import { Following } from "./Following";
 import { Pane } from "./Section";
+import { ShortcutKeys } from "./Shortcut";
 import { Style } from "./Style";
+import { Welcome } from "./Welcome";
 
 const PAGES = [
     { id: "account", label: "Account", Icon: IconUserCircle },
@@ -92,9 +94,14 @@ export function Options() {
                     <Pane
                         title="Account"
                         description={
-                            settings.provider
-                                ? "You're set. Open a Reddit or Hacker News thread and the summary appears."
-                                : "Summaries run on your own AI account. Connect one to start."
+                            settings.provider ? (
+                                <>
+                                    You're set. Click 21sum in the toolbar on any page, or press{" "}
+                                    <ShortcutKeys fallback="a shortcut you choose" />
+                                </>
+                            ) : (
+                                "Summaries run on your own AI account. Connect one to start."
+                            )
                         }
                     >
                         <Account {...props} />
@@ -113,7 +120,7 @@ export function Options() {
                 {page === "automatic" && (
                     <Pane
                         title="When to run"
-                        description="On other pages, press the toolbar icon or use the shortcut."
+                        description="21sum opens when you ask. It can also open by itself on sites you pick."
                     >
                         <Automatic {...props} />
                     </Pane>
@@ -127,6 +134,7 @@ export function Options() {
                     </Pane>
                 )}
             </main>
+            <Welcome {...props} />
         </div>
     );
 }

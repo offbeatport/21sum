@@ -4,10 +4,10 @@ import { toFailure } from "../lib/failure";
 import { CHATGPT_CALLBACK, OPENROUTER_CALLBACK, finishLogin } from "../lib/oauth";
 import { defaultModel, listModels } from "../lib/providers";
 import { openOptions, openSession } from "../lib/session";
-import { type ProviderId, type Settings, getSettings, updateSettings } from "../lib/settings";
+import { type ProviderId, getSettings, updateSettings } from "../lib/settings";
 import { checkFollows } from "../lib/tracking";
 import type { PageCommand } from "../lib/types";
-import { identify, matchesSite } from "../lib/urls";
+import { matchesSite } from "../lib/urls";
 
 const CHECK_ALARM = "check-follows";
 
@@ -20,17 +20,9 @@ async function send(tabId: number, command: PageCommand): Promise<void> {
     }
 }
 
-function runsAlone(url: string, settings: Settings): boolean {
-    const site = identify(url)?.site;
-    if (site === "hn") return settings.autoHn;
-    if (site === "reddit") return settings.autoReddit;
-    return matchesSite(url, settings.autoSites);
-}
-
 async function visit(tabId: number, url: string): Promise<void> {
-    const settings = await getSettings();
-    const { provider, layout } = settings;
-    const auto = Boolean(provider && runsAlone(url, settings));
+    const { provider, layout, autoSites } = await getSettings();
+    const auto = Boolean(provider && matchesSite(url, autoSites));
     const command: PageCommand = { type: "visit", layout, auto };
     if (auto) await send(tabId, command);
     else await browser.tabs.sendMessage(tabId, command);

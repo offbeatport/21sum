@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser";
 import { z } from "zod";
+import { HACKER_NEWS, REDDIT } from "./sites";
 
 export const PROVIDER_IDS = [
     "chatgpt",
@@ -67,9 +68,8 @@ export const settingsSchema = z.object({
     font: z.enum(["sans", "serif", "mono"]).catch("sans").default("sans"),
     spacing: z.enum(["compact", "relaxed"]).catch("relaxed").default("relaxed"),
     theme: z.enum(["system", "light", "dark"]).catch("system").default("system"),
-    autoReddit: z.boolean().catch(true).default(true),
-    autoHn: z.boolean().catch(true).default(true),
     autoSites: z.array(z.string()).catch([]).default([]),
+    welcomed: z.boolean().catch(false).default(false),
     followOwn: z.boolean().catch(true).default(true),
 });
 
@@ -93,9 +93,22 @@ function withBuiltIns(saved: Template[]): Template[] {
     ];
 }
 
+function withSwitchedOn(value: unknown, sites: string[]): string[] {
+    const old = (value ?? {}) as { autoReddit?: unknown; autoHn?: unknown };
+    const switchedOn = [
+        ...(old.autoReddit === true ? [REDDIT] : []),
+        ...(old.autoHn === true ? [HACKER_NEWS] : []),
+    ];
+    return [...new Set([...switchedOn, ...sites])];
+}
+
 export function parseSettings(value: unknown): Settings {
     const settings = settingsSchema.safeParse(value ?? {}).data ?? DEFAULT_SETTINGS;
-    return { ...settings, templates: withBuiltIns(settings.templates) };
+    return {
+        ...settings,
+        autoSites: withSwitchedOn(value, settings.autoSites),
+        templates: withBuiltIns(settings.templates),
+    };
 }
 
 export async function getSettings(): Promise<Settings> {

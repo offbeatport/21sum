@@ -18,8 +18,8 @@ Nothing is sold or shared with anyone else, or used for advertising, credit deci
 
 ## When it runs
 
-By itself on Reddit posts and Hacker News threads, and on any site you add. On other pages, only when you press the
-toolbar icon or shortcut. You can turn off each site in settings.
+When you press the toolbar icon or shortcut. It runs by itself only on the sites you pick, and none are picked to start
+with. You can turn off each site in settings.
 
 ## What is stored
 

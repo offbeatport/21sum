@@ -1,7 +1,7 @@
 import { cn } from "obp-ui";
 import type { ReactNode } from "react";
 
-type PaneProps = { title: string; description: string; children: ReactNode };
+type PaneProps = { title: string; description: ReactNode; children: ReactNode };
 
 export function Pane({ title, description, children }: PaneProps) {
     return (

@@ -29,6 +29,7 @@ import {
 } from "../../lib/providers";
 import { type Secrets, isConnected, setKey } from "../../lib/secrets";
 import type { ProviderId, Settings } from "../../lib/settings";
+import { nameSites } from "../../lib/sites";
 import type { Failure } from "../../lib/types";
 import { useStored } from "../../lib/ui";
 import { Box } from "./Section";
@@ -285,8 +286,12 @@ export function Account({ settings, update }: Props) {
                         <ModelSelect settings={settings} update={update} />
                         <SettingsRow
                             className="border-t"
-                            label="Where it runs by itself"
-                            description="Reddit and Hacker News to start. Add more if you like."
+                            label="Opens by itself"
+                            description={
+                                settings.autoSites.length
+                                    ? `On ${nameSites(settings.autoSites)}.`
+                                    : "Nowhere. Only when you ask."
+                            }
                             control={
                                 <Button variant="outline" asChild>
                                     <a href="#automatic">Choose sites</a>

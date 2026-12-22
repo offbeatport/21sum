@@ -88,7 +88,13 @@ export async function connect(context: BrowserContext, settings: Record<string, 
     await worker.evaluate(async (extra) => {
         await chrome.storage.local.set({
             secrets: { keys: { openai: "sk-test" } },
-            settings: { provider: "openai", models: { openai: "gpt-6-luna" }, ...extra },
+            settings: {
+                provider: "openai",
+                models: { openai: "gpt-6-luna" },
+                autoSites: ["reddit.com", "news.ycombinator.com"],
+                welcomed: true,
+                ...extra,
+            },
         });
     }, settings);
 }

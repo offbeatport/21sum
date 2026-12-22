@@ -1,4 +1,4 @@
-import { onHost, siteOf } from "./sites";
+import { HACKER_NEWS, REDDIT, onHost, siteOf } from "./sites";
 import type { PageDoc } from "./types";
 
 const REDDIT_THREAD = /^\/(?:r|user|u)\/[^/]+\/comments\/([a-z0-9]+)/i;
@@ -36,6 +36,13 @@ export function matchesSite(raw: string, sites: string[]): boolean {
     return siteOf(hostname)?.page.test(pathname) ?? true;
 }
 
+const BUILT_IN_ORIGINS: Record<string, string[]> = {
+    [REDDIT]: ["https://*.reddit.com/*"],
+    [HACKER_NEWS]: ["https://news.ycombinator.com/*"],
+};
+
+export const isBuiltIn = (site: string) => site in BUILT_IN_ORIGINS;
+
 export function siteOrigins(site: string): string[] {
-    return [`https://${site}/*`, `https://*.${site}/*`];
+    return BUILT_IN_ORIGINS[site] ?? [`https://${site}/*`, `https://*.${site}/*`];
 }

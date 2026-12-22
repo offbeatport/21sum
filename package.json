@@ -1,6 +1,6 @@
 {
     "name": "21sum",
-    "version": "0.1.7",
+    "version": "0.1.8",
     "private": true,
     "type": "module",
     "license": "MIT",
@@ -39,6 +39,7 @@
         "@types/react-dom": "^19.3.0",
         "@wxt-dev/module-react": "^1.2.2",
         "linkedom": "^0.18.15",
+        "simple-icons": "^16.41.0",
         "tailwindcss": "^4.3.5",
         "typescript": "^5.9.3",
         "vitest": "^5.1.2",

@@ -4,8 +4,8 @@
 
 # 21sum
 
-**Get the point of any long thread or page.**<br>
-One clear sentence, a few short bullets, and answers to your questions, on the AI account you already have.
+**A Chrome and Firefox extension that summarises web pages with ChatGPT, Claude, Gemini or Grok.**<br>
+Sign in with your ChatGPT plan or OpenRouter, or use an API key for the others.
 
 [Website](https://21sum.com) · [Install](#install) · [Privacy](PRIVACY.md) · [Report a problem](https://github.com/offbeatport/21sum/issues)
 
@@ -32,14 +32,15 @@ One clear sentence, a few short bullets, and answers to your questions, on the A
 
 </div>
 
-## Works with your AI account
+## Supported AI
 
 | Sign in | Or paste an API key |
 |---|---|
 | ChatGPT plan, OpenRouter | Claude, Gemini, Grok, OpenAI |
 
-21sum is free. Summaries count towards your plan, or are billed by the provider whose key you use. The card shows the
-tokens each one used, and you choose how much of a long thread it reads.
+21sum is free. Claude, Gemini and Grok subscriptions can't be used, only API keys. Summaries count towards your plan,
+or are billed by the provider whose key you use. The card shows the tokens each one used, and you choose how much of a
+long thread it reads.
 
 ## Where it works
 

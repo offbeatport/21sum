@@ -72,7 +72,8 @@ Then open 21sum's settings and connect your AI account.
 ## Privacy
 
 - **No 21sum server and no tracking.** Page text goes from your browser to the AI provider you chose. Loading long threads
-  and checking followed ones asks Reddit and Hacker News directly.
+  and checking followed ones asks Reddit and Hacker News (its official
+  API is hosted by Google).
 - **Stored in your browser.** Settings, sign-ins and summaries stay in the extension's storage. Web pages can't read it,
   but it is not encrypted.
 

@@ -12,7 +12,8 @@ advertising. We never receive your pages, questions, summaries or sign-ins.
   connected: OpenAI, OpenRouter, Anthropic, Google or xAI. If you are signed in to Reddit or Hacker News, your username
   there may be included so replies to you can be pointed out. The provider handles this under its own privacy policy.
 - **Reddit and Hacker News.** 21sum loads the rest of a long thread from the site itself, and checks threads you follow
-  for new replies about every 30 minutes.
+  for new replies about every 30 minutes. For Hacker News, that check uses its official API, which Google hosts at
+  `hacker-news.firebaseio.com` and which receives the thread's number.
 
 Nothing is sold or shared with anyone else, or used for advertising, credit decisions or training by us.
 

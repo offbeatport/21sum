@@ -70,6 +70,8 @@ function line(item: Numbered, parent: Comment | undefined, quoteParent: boolean)
     return `[${item.index + 1}] ${item.comment.author}${votes}${reply}:${quote}\n${item.text}`;
 }
 
+const withoutPageTags = (text: string) => text.replace(/<(?=\s*\/?\s*page\b)/gi, "‹");
+
 export type Prepared = {
     system: string;
     input: string;
@@ -107,15 +109,15 @@ export function prepare(
     const comments = chosen.map((item) =>
         line(item, item.parent === null ? undefined : page.comments[item.parent], view === "new"),
     );
-    const input = [
-        `<page>\nTitle: ${page.title}`,
+    const content = [
+        `Title: ${page.title}`,
         page.author ? `Posted by: ${page.author}` : "",
         body,
         comments.length ? `\nComments:\n${comments.join("\n\n")}` : "",
-        "</page>",
     ]
         .filter(Boolean)
         .join("\n");
+    const input = `<page>\n${withoutPageTags(content)}\n</page>`;
     return {
         system: instructions(page, settings, view),
         input,

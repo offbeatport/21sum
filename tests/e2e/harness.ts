@@ -53,6 +53,15 @@ export async function mockModel(context: BrowserContext, reply = REPLY) {
                 return Response.json({ data: [{ id: "gpt-6-luna", created: 1 }] });
             }
             if (url.endsWith("/responses")) {
+                if (String(init?.body).includes("Never finish")) {
+                    const partial = { type: "response.output_text.delta", delta: "Half an answer" };
+                    return new Response(
+                        new ReadableStream({
+                            start: (stream) =>
+                                stream.enqueue(new TextEncoder().encode(encode(partial))),
+                        }),
+                    );
+                }
                 const deltas = text.match(/[\s\S]{1,12}/g) ?? [];
                 const events = [
                     ...deltas.map((delta) => encode({ type: "response.output_text.delta", delta })),

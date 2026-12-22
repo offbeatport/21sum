@@ -40,6 +40,15 @@
             },
             "suspicious": {
                 "noExplicitAny": "warn"
+            },
+            "a11y": {
+                "useValidAriaRole": {
+                    "level": "error",
+                    "options": {
+                        "allowInvalidRoles": [],
+                        "ignoreNonDom": true
+                    }
+                }
             }
         }
     },

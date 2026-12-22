@@ -1,7 +1,7 @@
 import { type Browser, browser } from "wxt/browser";
 import { cacheKey, readCache, writeCache } from "./cache";
 import { SumError, toFailure } from "./failure";
-import { freshComments, prepare } from "./prompt";
+import { followUp, freshComments, prepare } from "./prompt";
 import { generate, providerOf } from "./providers";
 import { getSecrets, isConnected } from "./secrets";
 import { READ_LIMIT_TOKENS, getSettings } from "./settings";
@@ -16,6 +16,17 @@ import {
 import type { PageCommand, PageDoc, PanelEvent, PanelRequest, View } from "./types";
 
 type Port = Browser.runtime.Port;
+type Ask = Extract<PanelRequest, { type: "ask" }>;
+
+async function activeAccount() {
+    const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
+    const { provider } = settings;
+    const model = provider ? settings.models[provider] : undefined;
+    if (!provider || !model || !isConnected(secrets, provider)) {
+        throw new SumError("connect", "Connect an AI account to start.");
+    }
+    return { settings, provider, model };
+}
 
 export function openSession(port: Port): void {
     const tabId = port.sender?.tab?.id;
@@ -23,6 +34,7 @@ export function openSession(port: Port): void {
     let page: PageDoc | null = null;
     let since: number | null = null;
     let running: AbortController | null = null;
+    let answering: AbortController | null = null;
 
     const emit = (event: PanelEvent) => port.postMessage(event);
     const tell = (command: PageCommand) => browser.tabs.sendMessage(tabId, command);
@@ -61,12 +73,7 @@ export function openSession(port: Port): void {
         const { signal } = controller;
         if (!page) return;
         try {
-            const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
-            const { provider } = settings;
-            const model = provider ? settings.models[provider] : undefined;
-            if (!provider || !model || !isConnected(secrets, provider)) {
-                throw new SumError("connect", "Connect an AI account to start.");
-            }
+            const { settings, provider, model } = await activeAccount();
             if (!page.body && !page.comments.length) {
                 throw new SumError("empty", "There is nothing to summarise here yet.");
             }
@@ -115,9 +122,45 @@ export function openSession(port: Port): void {
         }
     }
 
+    async function answer({ id, summary, history, question }: Ask) {
+        answering?.abort();
+        const controller = new AbortController();
+        answering = controller;
+        const { signal } = controller;
+        try {
+            if (!page) throw new SumError("other", "The page is still loading. Try again.");
+            const { settings, provider, model } = await activeAccount();
+            if (signal.aborted) return;
+            const limit = READ_LIMIT_TOKENS[settings.readLimit];
+            const { system, input, refs } = prepare(page, settings, limit, "all", since);
+            emit({ type: "answering", id, refs });
+            let empty = true;
+            const tokens = await generate({
+                provider,
+                model,
+                system,
+                input,
+                turns: followUp(page, summary, history, question),
+                signal,
+                onText: (text) => {
+                    if (signal.aborted) return;
+                    empty = false;
+                    emit({ type: "answer", id, text });
+                },
+            });
+            if (signal.aborted) return;
+            if (empty) throw new SumError("other", "The model returned nothing. Try again.");
+            emit({ type: "answered", id, tokens });
+        } catch (error) {
+            if (!signal.aborted) emit({ type: "unanswered", id, error: toFailure(error) });
+        }
+    }
+
     async function handle(message: PanelRequest) {
         if (message.type === "load") await load(message.token);
         else if (message.type === "run") await run(message.view, message.force);
+        else if (message.type === "ask") await answer(message);
+        else if (message.type === "stop") answering?.abort();
         else if (message.type === "follow" && page) {
             await (message.on ? setFollow(page, true) : removeFollow(page.key));
         } else if (message.type === "locate") {
@@ -134,7 +177,10 @@ export function openSession(port: Port): void {
             if (message.type === "load") emit({ type: "error", error: toFailure(error) });
         });
     });
-    port.onDisconnect.addListener(() => running?.abort());
+    port.onDisconnect.addListener(() => {
+        running?.abort();
+        answering?.abort();
+    });
 }
 
 function commentUrl(page: PageDoc, id: string): string {

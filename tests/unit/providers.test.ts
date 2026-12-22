@@ -20,6 +20,20 @@ describe("providers", () => {
         });
     });
 
+    it("sends the conversation in every provider format", () => {
+        const turns = [
+            { role: "assistant" as const, content: "a" },
+            { role: "user" as const, content: "q" },
+        ];
+        const sent = [{ role: "user", content: "i" }, ...turns];
+        expect(requestBody("responses", { ...request, turns }, true).input).toEqual(sent);
+        expect(requestBody("messages", { ...request, turns }, false).messages).toEqual(sent);
+        expect(requestBody("chat", { ...request, turns }, false).messages).toEqual([
+            { role: "system", content: "s" },
+            ...sent,
+        ]);
+    });
+
     it("lists models and picks an economical default", () => {
         const chatgpt = parseModels("chatgpt", {
             models: [

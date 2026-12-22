@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freshComments, prepare, selectComments } from "../../src/lib/prompt";
+import { followUp, freshComments, prepare, selectComments } from "../../src/lib/prompt";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings";
 import { estimateTokens } from "../../src/lib/text";
 import type { Comment, PageDoc } from "../../src/lib/types";
@@ -71,5 +71,30 @@ describe("prepare", () => {
         expect(result.system).toContain('The reader is "me"');
         expect(result.input).toContain('context: "word');
         expect(result.input).not.toContain("[1]");
+    });
+});
+
+describe("followUp", () => {
+    it("continues from the summary without stale comment numbers", () => {
+        const history = [
+            { role: "user" as const, content: "Why?" },
+            { role: "assistant" as const, content: "Because [2]." },
+        ];
+        const turns = followUp(page([make(1)], "me"), "It shipped [1].", history, "Who agrees?");
+        expect(turns.map(({ role }) => role)).toEqual(["assistant", "user", "assistant", "user"]);
+        expect(turns[0]?.content).toBe("It shipped.");
+        expect(turns[2]?.content).toBe("Because.");
+        expect(turns[3]?.content).toMatch(/^Who agrees\?/);
+        expect(turns[3]?.content).toContain('"me"');
+    });
+
+    it("keeps long chats bounded and ending on a question", () => {
+        const history = Array.from({ length: 40 }, (_, i) => ({
+            role: i % 2 ? ("assistant" as const) : ("user" as const),
+            content: `${i}`,
+        }));
+        const turns = followUp(page([]), "S", history, "Last?");
+        expect(turns).toHaveLength(14);
+        expect(turns[1]).toEqual({ role: "user", content: "28" });
     });
 });

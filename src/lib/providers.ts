@@ -3,6 +3,7 @@ import { chatGptToken } from "./oauth";
 import { getSecrets } from "./secrets";
 import type { ProviderId } from "./settings";
 import { readEvents } from "./sse";
+import type { Message } from "./types";
 
 export type Model = { id: string; label: string };
 
@@ -176,6 +177,7 @@ export type Request = {
     model: string;
     system: string;
     input: string;
+    turns?: Message[];
     signal: AbortSignal;
     onText: (text: string) => void;
 };
@@ -188,14 +190,15 @@ const PATHS: Record<Wire, string> = {
 
 export function requestBody(
     wire: Wire,
-    { model, system, input }: Pick<Request, "model" | "system" | "input">,
+    { model, system, input, turns = [] }: Pick<Request, "model" | "system" | "input" | "turns">,
     lowEffort: boolean,
 ): Record<string, unknown> {
+    const conversation: Message[] = [{ role: "user", content: input }, ...turns];
     if (wire === "responses") {
         return {
             model,
             instructions: system,
-            input: [{ role: "user", content: input }],
+            input: conversation,
             store: false,
             stream: true,
             ...(lowEffort && { reasoning: { effort: "low" } }),
@@ -205,17 +208,14 @@ export function requestBody(
         return {
             model,
             system,
-            messages: [{ role: "user", content: input }],
+            messages: conversation,
             max_tokens: 4096,
             stream: true,
         };
     }
     return {
         model,
-        messages: [
-            { role: "system", content: system },
-            { role: "user", content: input },
-        ],
+        messages: [{ role: "system", content: system }, ...conversation],
         stream: true,
         stream_options: { include_usage: true },
     };

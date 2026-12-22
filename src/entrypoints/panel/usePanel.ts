@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 import type {
     Failure,
+    Message,
     PageInfo,
     PanelEvent,
     PanelRequest,
@@ -9,6 +10,16 @@ import type {
     Summary,
     View,
 } from "../../lib/types";
+
+export type Turn = {
+    id: string;
+    question: string;
+    answer: string;
+    refs: Record<string, Ref>;
+    status: "writing" | "done" | "error";
+    tokens: number;
+    error: Failure | null;
+};
 
 export type PanelState = {
     page: PageInfo | null;
@@ -19,6 +30,7 @@ export type PanelState = {
     progress: { read: number; total: number } | null;
     summary: Summary | null;
     error: Failure | null;
+    turns: Turn[];
 };
 
 const INITIAL: PanelState = {
@@ -30,9 +42,42 @@ const INITIAL: PanelState = {
     progress: null,
     summary: null,
     error: null,
+    turns: [],
 };
 
 const CLEAR = { text: "", refs: {}, progress: null, summary: null, error: null };
+
+const INTERRUPTED: Failure = {
+    code: "network",
+    message: "The connection was interrupted. Try again.",
+};
+
+function changeTurn(state: PanelState, id: string, change: (turn: Turn) => Partial<Turn>) {
+    return {
+        ...state,
+        turns: state.turns.map((turn) =>
+            turn.id === id && turn.status === "writing" ? { ...turn, ...change(turn) } : turn,
+        ),
+    };
+}
+
+function endWriting(state: PanelState, patch: Partial<Turn>): PanelState {
+    return {
+        ...state,
+        turns: state.turns
+            .map((turn) => (turn.status === "writing" ? { ...turn, ...patch } : turn))
+            .filter((turn) => turn.answer || turn.status !== "done"),
+    };
+}
+
+function historyOf(turns: Turn[]): Message[] {
+    return turns
+        .filter((turn) => turn.status === "done")
+        .flatMap(({ question, answer }) => [
+            { role: "user" as const, content: question },
+            { role: "assistant" as const, content: answer },
+        ]);
+}
 
 export function reduce(state: PanelState, event: PanelEvent): PanelState {
     switch (event.type) {
@@ -60,6 +105,17 @@ export function reduce(state: PanelState, event: PanelEvent): PanelState {
             };
         case "error":
             return { ...state, status: "error", error: event.error };
+        case "answering":
+            return changeTurn(state, event.id, () => ({ refs: event.refs }));
+        case "answer":
+            return changeTurn(state, event.id, ({ answer }) => ({ answer: answer + event.text }));
+        case "answered":
+            return changeTurn(state, event.id, () => ({
+                status: "done",
+                tokens: event.tokens ?? 0,
+            }));
+        case "unanswered":
+            return changeTurn(state, event.id, () => ({ status: "error", error: event.error }));
     }
 }
 
@@ -76,7 +132,9 @@ export function usePanel() {
             setState((current) => reduce(current, event)),
         );
         next.onDisconnect.addListener(() => {
-            if (port.current === next) port.current = null;
+            if (port.current !== next) return;
+            port.current = null;
+            setState((current) => endWriting(current, { status: "error", error: INTERRUPTED }));
         });
         next.postMessage({ type: "load", token: location.hash.slice(1) });
         return next;
@@ -120,5 +178,33 @@ export function usePanel() {
         [send],
     );
 
-    return { state, send, run, follow };
+    const ask = (question: string) => {
+        const kept = state.turns.filter((turn) => turn.status === "done");
+        const id = crypto.randomUUID();
+        const turn: Turn = {
+            id,
+            question,
+            answer: "",
+            refs: {},
+            status: "writing",
+            tokens: 0,
+            error: null,
+        };
+        setState((current) => ({ ...current, turns: [...kept, turn] }));
+        const target = port.current ?? connect();
+        target.postMessage({
+            type: "ask",
+            id,
+            summary: state.text,
+            history: historyOf(kept),
+            question,
+        } satisfies PanelRequest);
+    };
+
+    const stop = () => {
+        send({ type: "stop" });
+        setState((current) => endWriting(current, { status: "done" }));
+    };
+
+    return { state, send, run, follow, ask, stop };
 }

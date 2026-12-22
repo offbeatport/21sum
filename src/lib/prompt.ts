@@ -1,7 +1,9 @@
+import { withoutCitations } from "./markdown";
 import { type Settings, activeTemplate } from "./settings";
 import { clip, estimateTokens } from "./text";
-import type { Comment, PageDoc, Ref, View } from "./types";
+import type { Comment, Message, PageDoc, Ref, View } from "./types";
 
+const HISTORY_MESSAGES = 12;
 const COMMENT_OVERHEAD = 14;
 const LONG_COMMENT = 1_400;
 const LENGTHS: Record<Settings["length"], string> = {
@@ -121,6 +123,28 @@ export function prepare(
         read: chosen.length,
         total: view === "new" ? fresh.size : page.total,
     };
+}
+
+export function followUp(
+    page: PageDoc,
+    summary: string,
+    history: Message[],
+    question: string,
+): Message[] {
+    const past: Message[] = [{ role: "assistant", content: summary }];
+    past.push(...history.slice(-HISTORY_MESSAGES));
+    const rules = [
+        "Answer this question instead of summarising again. Ignore the summary style and length above.",
+        "Be very succinct: a few sentences or short bullets, with no heading unless it helps.",
+        page.comments.length ? "Cite the comments that support each claim by number." : "",
+        "If the page does not cover it, say so in a few words, then answer from general knowledge.",
+        page.me ? `The person asking is "${page.me}" on this site.` : "",
+        "Reply in the language of the question.",
+    ].filter(Boolean);
+    return [
+        ...past.map(({ role, content }) => ({ role, content: withoutCitations(content) })),
+        { role: "user", content: `${question}\n\n(${rules.join(" ")})` },
+    ];
 }
 
 function pickNew(items: Numbered[], budget: number): Numbered[] {

@@ -49,9 +49,13 @@ export type Failure = {
     message: string;
 };
 
+export type Message = { role: "user" | "assistant"; content: string };
+
 export type PanelRequest =
     | { type: "load"; token: string }
     | { type: "run"; view: View; force: boolean }
+    | { type: "ask"; id: string; summary: string; history: Message[]; question: string }
+    | { type: "stop" }
     | { type: "follow"; on: boolean }
     | { type: "locate"; id: string }
     | { type: "close" }
@@ -70,7 +74,11 @@ export type PanelEvent =
       }
     | { type: "delta"; text: string }
     | { type: "done"; summary: Summary }
-    | { type: "error"; error: Failure };
+    | { type: "error"; error: Failure }
+    | { type: "answering"; id: string; refs: Record<string, Ref> }
+    | { type: "answer"; id: string; text: string }
+    | { type: "answered"; id: string; tokens: number | null }
+    | { type: "unanswered"; id: string; error: Failure };
 
 export type Layout = "side" | "card" | "inline";
 

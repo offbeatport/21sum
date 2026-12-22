@@ -19,16 +19,18 @@ import {
     Tip,
     cn,
 } from "obp-ui";
+import { ChatComposer } from "obp-ui/chat";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SummaryText } from "../../components/SummaryText";
 import { withoutCitations } from "../../lib/markdown";
 import { activeTemplate } from "../../lib/settings";
-import type { Failure, View } from "../../lib/types";
+import type { View } from "../../lib/types";
 import { useSettings, useTheme } from "../../lib/ui";
-import { type PanelState, usePanel } from "./usePanel";
+import { Conversation } from "./Conversation";
+import { Problem, USAGE_URL } from "./Problem";
+import { type PanelState, type Turn, usePanel } from "./usePanel";
 
 const INLINE = new URLSearchParams(location.search).get("layout") === "inline";
-const USAGE_URL = "https://chatgpt.com/settings/usage";
 const SETTINGS_THAT_REWRITE = ["templateId", "length", "language", "readLimit"] as const;
 
 function IconAction({
@@ -81,33 +83,11 @@ function Waiting({ progress }: Pick<PanelState, "progress">) {
     );
 }
 
-function Problem({
-    error,
-    onRetry,
-    onConnect,
-}: { error: Failure; onRetry: () => void; onConnect: () => void }) {
-    const connect = error.code === "connect" || error.code === "auth";
-    return (
-        <div className="flex flex-col items-start gap-3" role="alert">
-            <p>{error.message}</p>
-            {connect && <Button onClick={onConnect}>Connect an account</Button>}
-            {error.code === "limit" && (
-                <Button asChild>
-                    <a href={USAGE_URL} target="_blank" rel="noreferrer">
-                        Manage usage
-                    </a>
-                </Button>
-            )}
-            {!connect && error.code !== "empty" && (
-                <Button variant="outline" onClick={onRetry}>
-                    Try again
-                </Button>
-            )}
-        </div>
-    );
+function transcript({ text, turns }: PanelState): string {
+    return [text, ...turns.map((turn) => `**${turn.question}**\n\n${turn.answer}`)].join("\n\n");
 }
 
-function footerText({ summary, progress }: PanelState): string {
+function footerText({ summary, progress, turns }: PanelState): string {
     const counts = summary ?? progress;
     if (!counts?.total) return summary?.modelLabel ?? "";
     const comments =
@@ -115,7 +95,8 @@ function footerText({ summary, progress }: PanelState): string {
             ? `${counts.read.toLocaleString()} of ${counts.total.toLocaleString()} comments`
             : `${counts.total.toLocaleString()} comments`;
     if (!summary) return comments;
-    const tokens = summary.tokens ? `${(summary.tokens / 1000).toFixed(1)}k tokens` : "";
+    const spent = turns.reduce((sum, turn) => sum + turn.tokens, summary.tokens ?? 0);
+    const tokens = spent ? `${(spent / 1000).toFixed(1)}k tokens` : "";
     return [comments, summary.modelLabel, tokens].filter(Boolean).join(" · ");
 }
 
@@ -131,10 +112,32 @@ function useReportHeight(onHeight: (height: number) => void) {
     return ref;
 }
 
+function useStickToEnd(turns: Turn[]) {
+    const scroller = useRef<HTMLElement>(null);
+    const atEnd = useRef(true);
+    const count = useRef(0);
+    useEffect(() => {
+        const element = scroller.current;
+        const asked = turns.length > 0 && turns.at(-1)?.answer === "";
+        if (element && turns.length && (asked || atEnd.current || turns.length > count.current)) {
+            element.scrollTop = element.scrollHeight;
+        }
+        count.current = turns.length;
+    }, [turns]);
+    const onScroll = () => {
+        const element = scroller.current;
+        if (!element) return;
+        atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+    };
+    return { scroller, onScroll };
+}
+
 export function Panel() {
     const [settings, update] = useSettings(false);
-    const { state, send, run, follow } = usePanel();
-    const { page, view, status, text, error } = state;
+    const { state, send, run, follow, ask, stop } = usePanel();
+    const { page, view, status, text, error, turns } = state;
+    const answering = turns.some((turn) => turn.status === "writing");
+    const { scroller, onScroll } = useStickToEnd(turns);
     const root = useReportHeight((height) => send({ type: "resize", height }));
     useTheme(settings?.theme);
 
@@ -191,7 +194,7 @@ export function Panel() {
                         )}
                     </IconAction>
                 )}
-                <CopyAction text={text} />
+                <CopyAction text={transcript(state)} />
                 <IconAction label="Summarise again" onClick={() => run(view, true)}>
                     <IconRefresh />
                 </IconAction>
@@ -217,7 +220,11 @@ export function Panel() {
                 </div>
             )}
 
-            <main className={cn("min-h-0 px-5 py-4", !INLINE && "flex-1 overflow-y-auto")}>
+            <main
+                ref={scroller}
+                onScroll={onScroll}
+                className={cn("min-h-0 px-5 py-4", !INLINE && "flex-1 overflow-y-auto")}
+            >
                 {text && (
                     <SummaryText
                         text={text}
@@ -236,7 +243,27 @@ export function Panel() {
                         />
                     </div>
                 )}
+                <Conversation
+                    turns={turns}
+                    settings={settings}
+                    onLocate={(id) => send({ type: "locate", id })}
+                    onRetry={ask}
+                    onConnect={() => send({ type: "options", section: "account" })}
+                />
             </main>
+
+            {(text || !error) && (
+                <ChatComposer
+                    variant="dock"
+                    label="Ask about this page"
+                    placeholder={isThread ? "Ask about this thread" : "Ask about this page"}
+                    busy={answering || status !== "done"}
+                    onStop={answering ? stop : undefined}
+                    onSend={ask}
+                    className="shrink-0 border-t px-3 py-3"
+                    textareaClassName="min-h-12 px-3 py-3 pr-14"
+                />
+            )}
 
             {page && page.unreadElsewhere > 0 && (
                 <button

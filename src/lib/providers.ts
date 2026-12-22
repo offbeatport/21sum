@@ -93,7 +93,10 @@ export function providerOf(id: ProviderId): Provider {
     return PROVIDERS.find((provider) => provider.id === id) as Provider;
 }
 
-export const providerOrigin = (id: ProviderId) => `${new URL(providerOf(id).base).origin}/*`;
+export function providerOrigins(id: ProviderId): string[] {
+    const inference = `${new URL(providerOf(id).base).origin}/*`;
+    return id === "chatgpt" ? [inference, "https://auth.openai.com/*"] : [inference];
+}
 
 async function credential(id: ProviderId): Promise<string> {
     if (id === "chatgpt") return chatGptToken();

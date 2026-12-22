@@ -21,7 +21,7 @@ import {
     defaultModel,
     listModels,
     providerOf,
-    providerOrigin,
+    providerOrigins,
 } from "../../lib/providers";
 import { type Secrets, isConnected, setKey } from "../../lib/secrets";
 import type { ProviderId, Settings } from "../../lib/settings";
@@ -32,7 +32,7 @@ type Props = { settings: Settings; update: (patch: Partial<Settings>) => void };
 type Login = { provider?: ProviderId; error?: Failure; at: number };
 
 const allow = (id: ProviderId) =>
-    browser.permissions.request({ origins: [providerOrigin(id)] }).catch(() => false);
+    browser.permissions.request({ origins: providerOrigins(id) }).catch(() => false);
 
 function KeyForm({
     provider,
@@ -146,9 +146,10 @@ export function Account({ settings, update }: Props) {
     };
 
     const connect = async (provider: Provider) => {
+        const granted = await allow(provider.id);
         setNotice(null);
         await browser.storage.session.remove("login");
-        if (!(await allow(provider.id))) {
+        if (!granted) {
             setNotice(`21sum needs your permission to reach ${provider.name}.`);
             return;
         }

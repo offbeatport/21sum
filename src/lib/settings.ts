@@ -25,6 +25,14 @@ End with "Worth reading": up to 3 comments with rare first-hand knowledge or a s
 Skip jokes, repetition and meta talk. If there is no discussion, summarise the text by its main claims instead.`,
     },
     {
+        id: "tldr-points",
+        name: "TL;DR + key points",
+        prompt: `Be very succinct. Cut every word that adds nothing.
+Start with "**TL;DR:**" and one sentence of at most 25 words: what this is and what people conclude.
+Then give 3 to 5 bullets, most important first. Each is one takeaway of at most 15 words with the specific fact, number or argument that matters.
+No headings, no introduction, no closing remarks, and never repeat the TL;DR in the bullets.`,
+    },
+    {
         id: "points",
         name: "Key points",
         prompt: "Give the most important points as a flat list of bullets, most important first. Each bullet is one self-contained takeaway with the specific fact, number or argument that matters. No headings and no introduction.",
@@ -68,8 +76,19 @@ export const READ_LIMIT_TOKENS: Record<Settings["readLimit"], number> = {
 
 export const DEFAULT_SETTINGS = settingsSchema.parse({});
 
+function withBuiltIns(saved: Template[]): Template[] {
+    const isBuiltIn = (id: string) => BUILT_IN_TEMPLATES.some((template) => template.id === id);
+    return [
+        ...BUILT_IN_TEMPLATES.map(
+            (template) => saved.find((item) => item.id === template.id) ?? template,
+        ),
+        ...saved.filter((item) => !isBuiltIn(item.id)),
+    ];
+}
+
 export function parseSettings(value: unknown): Settings {
-    return settingsSchema.safeParse(value ?? {}).data ?? DEFAULT_SETTINGS;
+    const settings = settingsSchema.safeParse(value ?? {}).data ?? DEFAULT_SETTINGS;
+    return { ...settings, templates: withBuiltIns(settings.templates) };
 }
 
 export async function getSettings(): Promise<Settings> {

@@ -43,13 +43,16 @@ async function useProvider(provider: ProviderId): Promise<void> {
 async function completeLogin(tabId: number, url: string): Promise<void> {
     const { pending } = await browser.storage.session.get("pending");
     if ((pending as { tabId?: number } | undefined)?.tabId !== tabId) return;
-    await browser.tabs.remove(tabId);
+    const closeTab = () => browser.tabs.remove(tabId).catch(() => undefined);
+    await browser.tabs.update(tabId, { url: "about:blank" }).catch(() => undefined);
     try {
         const provider = await finishLogin(url, tabId);
         if (!provider) return;
+        await closeTab();
         await useProvider(provider);
         await browser.storage.session.set({ login: { provider, at: Date.now() } });
     } catch (error) {
+        await closeTab();
         await browser.storage.session.set({ login: { error: toFailure(error), at: Date.now() } });
     }
 }

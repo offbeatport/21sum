@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { type BrowserContext, expect } from "@playwright/test";
 import { connect, mockModel, panelOf, test, workerOf } from "./harness";
 
 const THREAD = "https://news.ycombinator.com/item?id=100";
@@ -71,9 +71,10 @@ test("follows a thread and shows a badge for new replies", async ({ context, ori
     await expect(options.getByText("7 new")).toBeVisible();
 });
 
-test("signs in to ChatGPT through the loopback callback", async ({ context, origin }) => {
+const signIn = async (context: BrowserContext, origin: string, rejections: number) => {
     const worker = await workerOf(context);
-    await worker.evaluate(async () => {
+    await worker.evaluate(async (rejected) => {
+        let exchanges = 0;
         const algorithm = {
             name: "RSASSA-PKCS1-v1_5",
             hash: "SHA-256",
@@ -94,6 +95,10 @@ test("signs in to ChatGPT through the loopback callback", async ({ context, orig
                 return Response.json({ keys: [{ ...jwk, kid: "k1" }] });
             }
             if (url.endsWith("/oauth/token")) {
+                exchanges += 1;
+                if (exchanges <= rejected) {
+                    return Response.json({ error: "invalid_grant" }, { status: 400 });
+                }
                 const { pending } = await chrome.storage.session.get("pending");
                 const nonce = (globalThis as unknown as { nonce: string }).nonce ?? pending;
                 const body = `${part({ alg: "RS256", kid: "k1" })}.${part({
@@ -121,14 +126,15 @@ test("signs in to ChatGPT through the loopback callback", async ({ context, orig
                 models: [{ slug: "gpt-6-luna", display_name: "Luna", visibility: "list" }],
             });
         };
-    });
-    let asked = new URLSearchParams();
+    }, rejections);
+    const asked: URLSearchParams[] = [];
     await context.route("https://auth.openai.com/api/accounts/authorize**", async (route) => {
-        asked = new URL(route.request().url()).searchParams;
+        const query = new URL(route.request().url()).searchParams;
+        asked.push(query);
         await worker.evaluate((nonce) => {
             (globalThis as unknown as { nonce: string | null }).nonce = nonce;
-        }, asked.get("nonce"));
-        const back = `${asked.get("redirect_uri")}?code=abc&client_id=oaiapp_test&state=${asked.get("state")}`;
+        }, query.get("nonce"));
+        const back = `${query.get("redirect_uri")}?code=abc&client_id=oaiapp_test&state=${query.get("state")}`;
         await route.fulfill({
             contentType: "text/html",
             body: `<script>location.href=${JSON.stringify(back)}</script>`,
@@ -137,8 +143,38 @@ test("signs in to ChatGPT through the loopback callback", async ({ context, orig
     const options = await context.newPage();
     await options.goto(`${origin}/options.html`);
     await options.getByRole("button", { name: "Connect ChatGPT" }).click();
+    return { options, asked };
+};
+
+test("signs in to ChatGPT through the loopback callback", async ({ context, origin }) => {
+    const { options, asked } = await signIn(context, origin, 0);
     await expect(options.getByText("Using ChatGPT plan · reader@example.com")).toBeVisible();
     await expect(options.getByLabel("Model", { exact: true })).toContainText("Luna");
-    expect(asked.get("client_id")).toBe("dynamic_agent_client");
+    expect(asked.map((query) => query.get("client_id"))).toEqual(["dynamic_agent_client"]);
     expect(context.pages().some((page) => page.url().includes("127.0.0.1"))).toBe(false);
+});
+
+test("signs in again with the issued client when ChatGPT rejects the code", async ({
+    context,
+    origin,
+}) => {
+    const { options, asked } = await signIn(context, origin, 1);
+    await expect(options.getByText("Using ChatGPT plan · reader@example.com")).toBeVisible();
+    expect(asked.map((query) => query.get("client_id"))).toEqual([
+        "dynamic_agent_client",
+        "oaiapp_test",
+    ]);
+    expect(asked[1]?.has("agent_name_hint")).toBe(false);
+    expect(asked[1]?.get("state")).not.toBe(asked[0]?.get("state"));
+});
+
+test("explains itself and stops when ChatGPT rejects the code twice", async ({
+    context,
+    origin,
+}) => {
+    const { options, asked } = await signIn(context, origin, 5);
+    await expect(options.getByRole("alert")).toHaveText(
+        "ChatGPT did not accept the sign-in. Please try again.",
+    );
+    expect(asked).toHaveLength(2);
 });

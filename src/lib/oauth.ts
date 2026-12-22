@@ -23,6 +23,7 @@ export type Pending = {
     clientId: string | null;
     subject: string | null;
     tabId: number;
+    retried: boolean;
 };
 
 type TokenResponse = {
@@ -61,7 +62,7 @@ async function hostId(): Promise<string> {
 }
 
 export async function chatGptUrl(
-    pending: Omit<Pending, "tabId">,
+    pending: Omit<Pending, "tabId" | "retried">,
     host: string,
     saved: ChatGptAccount | undefined,
 ): Promise<string> {
@@ -84,15 +85,19 @@ export async function chatGptUrl(
     return `${AUTHORIZE_URL}?${params}`;
 }
 
-export async function startLogin(provider: Pending["provider"]): Promise<void> {
+export async function startLogin(
+    provider: Pending["provider"],
+    retry?: { clientId: string; tabId: number },
+): Promise<void> {
     const saved = provider === "chatgpt" ? (await getSecrets()).chatgpt : undefined;
     const draft = {
         provider,
         verifier: randomToken(),
         state: randomToken(),
         nonce: randomToken(),
-        clientId: saved?.clientId ?? null,
+        clientId: retry?.clientId ?? saved?.clientId ?? null,
         subject: saved?.subject ?? null,
+        retried: retry !== undefined,
     };
     const url =
         provider === "chatgpt"
@@ -103,18 +108,23 @@ export async function startLogin(provider: Pending["provider"]): Promise<void> {
                   code_challenge_method: "S256",
                   key_label: "21sum",
               })}`;
-    const tab = await browser.tabs.create({ url: "about:blank" });
-    if (tab.id === undefined) throw new SumError("other", "Could not open the sign-in page.");
-    await browser.storage.session.set({ pending: { ...draft, tabId: tab.id } });
-    await browser.tabs.update(tab.id, { url });
+    const tabId = retry?.tabId ?? (await browser.tabs.create({ url: "about:blank" })).id;
+    if (tabId === undefined) throw new SumError("other", "Could not open the sign-in page.");
+    await browser.storage.session.set({ pending: { ...draft, tabId } });
+    await browser.tabs.update(tabId, { url });
 }
+
+class RejectedCode extends Error {}
 
 async function tokenRequest(params: Record<string, string>): Promise<TokenResponse> {
     const response = await fetch(TOKEN_URL, {
         method: "POST",
         body: new URLSearchParams({ ...params, resource: RESOURCE }),
     });
-    if (!response.ok) throw apiError(response.status, await response.text());
+    if (!response.ok) {
+        const body = await response.text();
+        throw body.includes("invalid_grant") ? new RejectedCode() : apiError(response.status, body);
+    }
     return response.json();
 }
 
@@ -148,7 +158,7 @@ async function verifyIdToken(token: string, clientId: string, nonce: string) {
     return claims;
 }
 
-async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise<void> {
+async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise<boolean> {
     const code = params.get("code");
     const returned = params.get("client_id");
     const clientId = pending.clientId ?? returned;
@@ -164,7 +174,14 @@ async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise
         code,
         code_verifier: pending.verifier,
         redirect_uri: CHATGPT_CALLBACK,
+    }).catch((error) => {
+        if (!(error instanceof RejectedCode)) throw error;
+        if (pending.retried) {
+            throw new SumError("auth", "ChatGPT did not accept the sign-in. Please try again.");
+        }
+        return startLogin("chatgpt", { clientId, tabId: pending.tabId });
     });
+    if (!tokens) return false;
     if (!tokens.id_token) throw new SumError("auth", "ChatGPT did not confirm the account.");
     const claims = await verifyIdToken(tokens.id_token, clientId, pending.nonce);
     if (pending.subject && pending.subject !== claims.sub) {
@@ -189,9 +206,10 @@ async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise
             "Signed in, but plan use is off. Connect again and allow 21sum to use your plan.",
         );
     }
+    return true;
 }
 
-async function finishOpenRouter(pending: Pending, params: URLSearchParams): Promise<void> {
+async function finishOpenRouter(pending: Pending, params: URLSearchParams): Promise<boolean> {
     const response = await fetch("https://openrouter.ai/api/v1/auth/keys", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -204,17 +222,22 @@ async function finishOpenRouter(pending: Pending, params: URLSearchParams): Prom
     if (!response.ok) throw apiError(response.status, await response.text());
     const { key } = await response.json();
     await setKey("openrouter", key);
+    return true;
 }
+
+const usedStates = new Set<string>();
 
 export async function finishLogin(url: string, tabId: number): Promise<Pending["provider"] | null> {
     const stored = await browser.storage.session.get("pending");
     const pending = stored.pending as Pending | undefined;
     const params = new URL(url).searchParams;
     if (!pending || pending.tabId !== tabId || params.get("state") !== pending.state) return null;
+    if (usedStates.has(pending.state)) return null;
+    usedStates.add(pending.state);
     await browser.storage.session.remove("pending");
     if (params.has("error")) throw new SumError("auth", "Sign-in was cancelled.");
-    await (pending.provider === "chatgpt" ? finishChatGpt : finishOpenRouter)(pending, params);
-    return pending.provider;
+    const finish = pending.provider === "chatgpt" ? finishChatGpt : finishOpenRouter;
+    return (await finish(pending, params)) ? pending.provider : null;
 }
 
 const DEAD_SESSION =

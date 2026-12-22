@@ -16,6 +16,14 @@ export type Template = { id: string; name: string; prompt: string };
 
 export const BUILT_IN_TEMPLATES: Template[] = [
     {
+        id: "tldr-points",
+        name: "TL;DR + key points",
+        prompt: `Be very succinct. Cut every word that adds nothing.
+Start with "**TL;DR:**" and one sentence of at most 25 words: what this is and what people conclude.
+Then give 3 to 5 bullets, most important first. Each is one takeaway of at most 15 words with the specific fact, number or argument that matters.
+No headings, no introduction, no closing remarks, and never repeat the TL;DR in the bullets.`,
+    },
+    {
         id: "voices",
         name: "Who says what",
         prompt: `Open with one or two sentences: what this is about and where the discussion lands.
@@ -23,14 +31,6 @@ Then group the discussion into its 3 to 6 main positions, strongest first. Give 
 Then add "Where they disagree" with the real points of conflict and who is on each side.
 End with "Worth reading": up to 3 comments with rare first-hand knowledge or a surprising fact.
 Skip jokes, repetition and meta talk. If there is no discussion, summarise the text by its main claims instead.`,
-    },
-    {
-        id: "tldr-points",
-        name: "TL;DR + key points",
-        prompt: `Be very succinct. Cut every word that adds nothing.
-Start with "**TL;DR:**" and one sentence of at most 25 words: what this is and what people conclude.
-Then give 3 to 5 bullets, most important first. Each is one takeaway of at most 15 words with the specific fact, number or argument that matters.
-No headings, no introduction, no closing remarks, and never repeat the TL;DR in the bullets.`,
     },
     {
         id: "points",
@@ -47,7 +47,7 @@ No headings, no introduction, no closing remarks, and never repeat the TL;DR in 
 export const settingsSchema = z.object({
     provider: z.enum(PROVIDER_IDS).nullable().catch(null).default(null),
     models: z.record(z.string(), z.string()).catch({}).default({}),
-    templateId: z.string().catch("voices").default("voices"),
+    templateId: z.string().catch("tldr-points").default("tldr-points"),
     templates: z
         .array(z.object({ id: z.string(), name: z.string(), prompt: z.string() }))
         .catch(BUILT_IN_TEMPLATES)

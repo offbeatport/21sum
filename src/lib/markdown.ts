@@ -1,0 +1,69 @@
+export type Inline =
+    | { type: "text" | "bold" | "italic" | "code"; text: string }
+    | { type: "cite"; id: string };
+
+export type Block =
+    | { type: "heading"; content: Inline[] }
+    | { type: "paragraph"; content: Inline[] }
+    | { type: "bullets"; items: Inline[][] }
+    | { type: "numbers"; items: Inline[][] };
+
+const TOKEN =
+    /\*\*(.+?)\*\*|`([^`]+)`|\[(\d+(?:\s*[,;]\s*\d+)*)\](?!\()|!?\[([^\]]*)\]\([^)]*\)|(?<![\w*])[*_]([^*_\n]+)[*_](?![\w*])/g;
+
+export function parseInline(source: string): Inline[] {
+    const out: Inline[] = [];
+    let last = 0;
+    const push = (text: string) => text && out.push({ type: "text", text });
+    for (const match of source.matchAll(TOKEN)) {
+        push(source.slice(last, match.index));
+        const [whole, bold, code, cites, link, italic] = match;
+        if (bold !== undefined) {
+            for (const part of parseInline(bold)) {
+                out.push(part.type === "text" ? { type: "bold", text: part.text } : part);
+            }
+        } else if (code !== undefined) out.push({ type: "code", text: code });
+        else if (cites !== undefined) {
+            for (const id of cites.split(/\D+/)) if (id) out.push({ type: "cite", id });
+        } else if (link !== undefined) push(link);
+        else if (italic !== undefined) out.push({ type: "italic", text: italic });
+        last = match.index + whole.length;
+    }
+    push(source.slice(last));
+    return out;
+}
+
+export function parseMarkdown(source: string): Block[] {
+    const blocks: Block[] = [];
+    let paragraph: string[] = [];
+    const flush = () => {
+        if (paragraph.length) {
+            blocks.push({ type: "paragraph", content: parseInline(paragraph.join(" ")) });
+        }
+        paragraph = [];
+    };
+    for (const raw of source.split("\n")) {
+        const line = raw.trim();
+        const heading = /^#{1,6}\s+(.+?)\s*#*$/.exec(line) ?? /^\*\*([^*]+)\*\*:?$/.exec(line);
+        const bullet = /^[-*•]\s+(.*)$/.exec(line);
+        const numbered = /^\d+[.)]\s+(.*)$/.exec(line);
+        if (heading) {
+            flush();
+            blocks.push({ type: "heading", content: parseInline(heading[1] ?? "") });
+        } else if (bullet || numbered) {
+            flush();
+            const type = bullet ? "bullets" : "numbers";
+            const item = parseInline((bullet ?? numbered)?.[1] ?? "");
+            const previous = blocks.at(-1);
+            if (previous?.type === type) previous.items.push(item);
+            else blocks.push({ type, items: [item] });
+        } else if (!line || /^([-*_])\1{2,}$/.test(line)) flush();
+        else paragraph.push(line);
+    }
+    flush();
+    return blocks;
+}
+
+export function withoutCitations(source: string): string {
+    return source.replace(/\s*\[\d+(?:\s*[,;]\s*\d+)*\](?!\()/g, "");
+}

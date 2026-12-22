@@ -1,0 +1,97 @@
+import { browser } from "wxt/browser";
+import { z } from "zod";
+
+export const PROVIDER_IDS = [
+    "chatgpt",
+    "openrouter",
+    "anthropic",
+    "gemini",
+    "grok",
+    "openai",
+] as const;
+
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+export type Template = { id: string; name: string; prompt: string };
+
+export const BUILT_IN_TEMPLATES: Template[] = [
+    {
+        id: "voices",
+        name: "Who says what",
+        prompt: `Open with one or two sentences: what this is about and where the discussion lands.
+Then group the discussion into its 3 to 6 main positions, strongest first. Give each a short heading that states the position itself, not a topic. Under it, use bullets for the actual arguments and evidence, naming the people who make them.
+Then add "Where they disagree" with the real points of conflict and who is on each side.
+End with "Worth reading": up to 3 comments with rare first-hand knowledge or a surprising fact.
+Skip jokes, repetition and meta talk. If there is no discussion, summarise the text by its main claims instead.`,
+    },
+    {
+        id: "points",
+        name: "Key points",
+        prompt: "Give the most important points as a flat list of bullets, most important first. Each bullet is one self-contained takeaway with the specific fact, number or argument that matters. No headings and no introduction.",
+    },
+    {
+        id: "tldr",
+        name: "TL;DR",
+        prompt: "Write one short paragraph a busy reader can take in within ten seconds: what this is, what people conclude, and the strongest counterpoint. No headings and no bullets.",
+    },
+];
+
+export const settingsSchema = z.object({
+    provider: z.enum(PROVIDER_IDS).nullable().catch(null).default(null),
+    models: z.record(z.string(), z.string()).catch({}).default({}),
+    templateId: z.string().catch("voices").default("voices"),
+    templates: z
+        .array(z.object({ id: z.string(), name: z.string(), prompt: z.string() }))
+        .catch(BUILT_IN_TEMPLATES)
+        .default(BUILT_IN_TEMPLATES),
+    length: z.enum(["short", "medium", "long"]).catch("medium").default("medium"),
+    language: z.string().catch("").default(""),
+    readLimit: z.enum(["light", "standard", "full"]).catch("standard").default("standard"),
+    layout: z.enum(["side", "card", "inline"]).catch("side").default("side"),
+    textSize: z.number().min(13).max(20).catch(15).default(15),
+    font: z.enum(["sans", "serif", "mono"]).catch("sans").default("sans"),
+    spacing: z.enum(["compact", "relaxed"]).catch("relaxed").default("relaxed"),
+    theme: z.enum(["system", "light", "dark"]).catch("system").default("system"),
+    autoReddit: z.boolean().catch(true).default(true),
+    autoHn: z.boolean().catch(true).default(true),
+    autoSites: z.array(z.string()).catch([]).default([]),
+    followOwn: z.boolean().catch(true).default(true),
+});
+
+export type Settings = z.infer<typeof settingsSchema>;
+
+export const READ_LIMIT_TOKENS: Record<Settings["readLimit"], number> = {
+    light: 8_000,
+    standard: 24_000,
+    full: 120_000,
+};
+
+export const DEFAULT_SETTINGS = settingsSchema.parse({});
+
+export function parseSettings(value: unknown): Settings {
+    return settingsSchema.safeParse(value ?? {}).data ?? DEFAULT_SETTINGS;
+}
+
+export async function getSettings(): Promise<Settings> {
+    const { settings } = await browser.storage.local.get("settings");
+    return parseSettings(settings);
+}
+
+let writes: Promise<unknown> = Promise.resolve();
+
+export function updateSettings(patch: Partial<Settings>): Promise<void> {
+    const write = writes.then(async () => {
+        const settings = { ...(await getSettings()), ...patch };
+        await browser.storage.local.set({ settings });
+    });
+    writes = write.catch(() => undefined);
+    return write;
+}
+
+export function activeTemplate(settings: Settings): Template {
+    return (
+        settings.templates.find((template) => template.id === settings.templateId) ??
+        settings.templates[0] ??
+        (BUILT_IN_TEMPLATES[0] as Template)
+    );
+}

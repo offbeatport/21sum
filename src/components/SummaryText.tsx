@@ -1,0 +1,85 @@
+import { cn } from "obp-ui";
+import { Fragment, useMemo } from "react";
+import { type Inline, parseMarkdown } from "../lib/markdown";
+import type { Settings } from "../lib/settings";
+import type { Ref } from "../lib/types";
+import { Citation } from "./Citation";
+
+type Props = {
+    text: string;
+    refs: Record<string, Ref>;
+    settings: Pick<Settings, "textSize" | "font" | "spacing">;
+    onLocate: (id: string) => void;
+};
+
+const FONTS = { sans: "font-sans", serif: "font-serif", mono: "font-mono" };
+
+export function SummaryText({ text, refs, settings, onLocate }: Props) {
+    const blocks = useMemo(() => parseMarkdown(text), [text]);
+    const relaxed = settings.spacing === "relaxed";
+
+    const inline = (parts: Inline[]) =>
+        parts.map((part, i) => {
+            const key = `${i}${part.type}`;
+            if (part.type === "cite") {
+                const ref = refs[part.id];
+                return ref ? (
+                    <Citation key={key} number={part.id} source={ref} onLocate={onLocate} />
+                ) : null;
+            }
+            if (part.type === "bold") {
+                return (
+                    <strong key={key} className="font-semibold">
+                        {part.text}
+                    </strong>
+                );
+            }
+            if (part.type === "italic") return <em key={key}>{part.text}</em>;
+            if (part.type === "code") {
+                return (
+                    <code key={key} className="bg-secondary px-1">
+                        {part.text}
+                    </code>
+                );
+            }
+            return <Fragment key={key}>{part.text}</Fragment>;
+        });
+
+    return (
+        <div
+            style={{ fontSize: settings.textSize, lineHeight: relaxed ? 1.6 : 1.42 }}
+            className={cn(
+                "flex flex-col break-words",
+                FONTS[settings.font],
+                relaxed ? "gap-3" : "gap-2",
+            )}
+        >
+            {blocks.map((block, i) => {
+                const key = `${i}${block.type}`;
+                if (block.type === "heading") {
+                    return (
+                        <h2 key={key} className={cn("font-semibold", i > 0 && "mt-2")}>
+                            {inline(block.content)}
+                        </h2>
+                    );
+                }
+                if (block.type === "paragraph") return <p key={key}>{inline(block.content)}</p>;
+                const List = block.type === "bullets" ? "ul" : "ol";
+                return (
+                    <List
+                        key={key}
+                        className={cn(
+                            "flex flex-col pl-5 marker:text-faint",
+                            block.type === "bullets" ? "list-disc" : "list-decimal",
+                            relaxed ? "gap-2" : "gap-1",
+                        )}
+                    >
+                        {block.items.map((item, n) => (
+                            <li key={`${key}${n}`}>{inline(item)}</li>
+                        ))}
+                    </List>
+                );
+            })}
+        </div>
+    );
+}

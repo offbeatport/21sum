@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { freshComments, prepare, selectComments } from "../../src/lib/prompt";
+import { DEFAULT_SETTINGS } from "../../src/lib/settings";
+import { estimateTokens } from "../../src/lib/text";
+import type { Comment, PageDoc } from "../../src/lib/types";
+
+const make = (index: number, patch: Partial<Comment> = {}): Comment => ({
+    id: `c${index}`,
+    author: `user${index}`,
+    depth: 0,
+    score: null,
+    created: index * 1000,
+    text: "word ".repeat(80),
+    ...patch,
+});
+
+const page = (comments: Comment[], me: string | null = null): PageDoc => ({
+    key: "hn:1",
+    site: "hn",
+    url: "https://news.ycombinator.com/item?id=1",
+    title: "Title",
+    author: "op",
+    body: "",
+    comments,
+    total: comments.length,
+    me,
+});
+
+describe("selectComments", () => {
+    it("keeps everything that fits", () => {
+        const comments = [make(1), make(2)];
+        expect(selectComments(comments, 10_000)).toHaveLength(2);
+    });
+
+    it("stays inside the budget and keeps page order", () => {
+        const comments = Array.from({ length: 200 }, (_, i) => make(i));
+        const chosen = selectComments(comments, 2_000);
+        const spent = chosen.reduce((sum, item) => sum + estimateTokens(item.text), 0);
+        expect(spent).toBeLessThanOrEqual(2_000);
+        expect(chosen.length).toBeGreaterThan(10);
+        const order = chosen.map((item) => item.index);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    it("keeps the parents of a chosen reply", () => {
+        const comments = [
+            ...Array.from({ length: 60 }, (_, i) => make(i)),
+            make(60),
+            make(61, { depth: 1, score: 100_000 }),
+        ];
+        const chosen = selectComments(comments, 1_000).map((item) => item.index);
+        expect(chosen).toContain(61);
+        expect(chosen).toContain(60);
+    });
+});
+
+describe("prepare", () => {
+    it("numbers comments and maps the numbers back", () => {
+        const comments = [make(1), make(2, { depth: 1 })];
+        const result = prepare(page(comments), DEFAULT_SETTINGS, 8_000, "all", null);
+        expect(result.input).toContain("[2] user2 replying to user1:");
+        expect(result.refs["2"]?.id).toBe("c2");
+    });
+
+    it("sends only new comments on a return visit, without the reader's own", () => {
+        const comments = [make(1), make(2), make(3, { author: "me" }), make(4, { depth: 1 })];
+        const doc = page(comments, "me");
+        expect(freshComments(doc, 1_500).map(({ id }) => id)).toEqual(["c2", "c4"]);
+        const result = prepare(doc, DEFAULT_SETTINGS, 8_000, "new", 1_500);
+        expect(Object.keys(result.refs)).toEqual(["2", "4"]);
+        expect(result.system).toContain('The reader is "me"');
+        expect(result.input).toContain('context: "word');
+        expect(result.input).not.toContain("[1]");
+    });
+});

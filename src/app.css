@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "obp-ui/styles.css";
+@import "obp-ui/fonts.css";
+
+body {
+    font-family: var(--font-sans);
+    font-size: var(--type-base);
+}

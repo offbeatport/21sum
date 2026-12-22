@@ -1,0 +1,68 @@
+{
+    "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    },
+    "files": {
+        "ignore": [
+            "node_modules",
+            ".output",
+            ".wxt",
+            "pnpm-lock.yaml",
+            "**/*.md",
+            "tests/fixtures",
+            "test-results"
+        ]
+    },
+    "formatter": {
+        "enabled": true,
+        "indentStyle": "space",
+        "indentWidth": 4,
+        "lineWidth": 100,
+        "lineEnding": "lf"
+    },
+    "javascript": {
+        "formatter": {
+            "quoteStyle": "double",
+            "semicolons": "always",
+            "trailingCommas": "all",
+            "arrowParentheses": "always"
+        }
+    },
+    "linter": {
+        "enabled": true,
+        "rules": {
+            "recommended": true,
+            "style": {
+                "noNonNullAssertion": "off"
+            },
+            "suspicious": {
+                "noExplicitAny": "warn"
+            }
+        }
+    },
+    "overrides": [
+        {
+            "include": ["src/components/SummaryText.tsx"],
+            "linter": {
+                "rules": {
+                    "suspicious": {
+                        "noArrayIndexKey": "off"
+                    }
+                }
+            }
+        },
+        {
+            "include": ["tests/e2e/harness.ts"],
+            "linter": {
+                "rules": {
+                    "correctness": {
+                        "noEmptyPattern": "off"
+                    }
+                }
+            }
+        }
+    ]
+}

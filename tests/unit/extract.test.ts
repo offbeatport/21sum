@@ -1,0 +1,97 @@
+import { readFileSync } from "node:fs";
+import { parseHTML } from "linkedom";
+import { describe, expect, it } from "vitest";
+import { parseHn } from "../../src/lib/extract/hn";
+import { parseRedditDom, parseRedditJson } from "../../src/lib/extract/reddit";
+
+const load = (html: string) => parseHTML(html).document as unknown as Document;
+
+describe("Hacker News", () => {
+    const page = parseHn(load(readFileSync("tests/fixtures/hn.html", "utf8")), "100");
+
+    it("reads the post", () => {
+        expect(page).toMatchObject({
+            key: "hn:100",
+            title: "Why rewrites fail",
+            author: "op",
+            me: "reader",
+            total: 4,
+        });
+    });
+
+    it("reads comments with depth and time, skipping flagged ones", () => {
+        expect(page.comments.map(({ id, author, depth }) => [id, author, depth])).toEqual([
+            ["101", "mkelly", 0],
+            ["102", "tr_dev", 1],
+            ["103", "ostrava", 0],
+        ]);
+        expect(page.comments[0]?.created).toBe(1_797_760_800_000);
+        expect(page.comments[0]?.text).toBe("We rewrote it twice.\nBoth shipped a year late.");
+    });
+});
+
+describe("Reddit", () => {
+    const comment = (name: string, body: string, replies: unknown = "") => ({
+        kind: "t1",
+        data: { name, author: name, body, score: 5, created_utc: 10, replies },
+    });
+    const thread = [
+        {
+            data: {
+                children: [
+                    {
+                        kind: "t3",
+                        data: {
+                            title: "Hello",
+                            author: "op",
+                            is_self: true,
+                            selftext: "Body",
+                            permalink: "/r/x/comments/abc/hello/",
+                            num_comments: 9,
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            data: {
+                children: [
+                    comment("t1_a", "[deleted]", {
+                        data: { children: [comment("t1_b", "reply")] },
+                    }),
+                    comment("t1_c", "top"),
+                    { kind: "more", data: {} },
+                ],
+            },
+        },
+    ];
+
+    it("reads nested comments from JSON", () => {
+        const page = parseRedditJson(thread, "abc");
+        expect(page?.comments.map(({ id, depth }) => [id, depth])).toEqual([
+            ["t1_b", 1],
+            ["t1_c", 0],
+        ]);
+        expect(page).toMatchObject({ total: 9, title: "Hello", body: "Body" });
+    });
+
+    it("rejects a blocked response", () => {
+        expect(parseRedditJson(null, "abc")).toBeNull();
+        expect(parseRedditJson({ error: 403 }, "abc")).toBeNull();
+    });
+
+    it("falls back to the page", () => {
+        const page = parseRedditDom(
+            load(`<shreddit-post post-title="T" author="op" comment-count="3"><div slot="text-body"><p>Post</p></div></shreddit-post>
+            <shreddit-comment thingid="t1_a" author="ann" depth="0" score="7"><faceplate-timeago ts="2026-12-20T10:00:00Z"></faceplate-timeago><div slot="comment"><p>One</p></div>
+            <shreddit-comment thingid="t1_b" author="bob" depth="1" score="2"><div slot="comment"><p>Two</p></div></shreddit-comment></shreddit-comment>`),
+            "abc",
+            "https://www.reddit.com/r/x/comments/abc/t/",
+        );
+        expect(page.body).toBe("Post");
+        expect(page.comments.map(({ id, text, score }) => [id, text, score])).toEqual([
+            ["t1_a", "One", 7],
+            ["t1_b", "Two", 2],
+        ]);
+    });
+});

@@ -32,7 +32,7 @@ export function Conversation({ turns, settings, onLocate, onRetry, onConnect }: 
                 )}
                 {answer && status === "done" && (
                     <div className="-ml-1.5 flex items-center gap-1 text-sm text-muted-foreground tabular-nums">
-                        <CopyAction text={answer} label="Copy answer" />
+                        <CopyAction text={answer} refs={refs} label="Copy answer" />
                         {tokenText(tokens)}
                     </div>
                 )}

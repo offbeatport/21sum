@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { browser } from "wxt/browser";
+import { PROVIDERS, providerOrigins } from "../../lib/providers";
 import type { Settings } from "../../lib/settings";
 import { isBuiltIn, siteOrigins } from "../../lib/urls";
 
 export type SettingsProps = { settings: Settings; update: (patch: Partial<Settings>) => void };
+
+const PROVIDER_ORIGINS = PROVIDERS.flatMap(({ id }) => providerOrigins(id));
 
 export function useSites({ settings, update }: SettingsProps) {
     const [error, setError] = useState<string | null>(null);
@@ -21,7 +24,10 @@ export function useSites({ settings, update }: SettingsProps) {
             }
         }
         update({ ...patch, autoSites: sites });
-        const origins = removed.filter((site) => !isBuiltIn(site)).flatMap(siteOrigins);
+        const origins = removed
+            .filter((site) => !isBuiltIn(site))
+            .flatMap(siteOrigins)
+            .filter((origin) => !PROVIDER_ORIGINS.includes(origin));
         if (origins.length) await browser.permissions.remove({ origins }).catch(() => undefined);
     };
 

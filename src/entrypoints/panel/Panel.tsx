@@ -10,13 +10,13 @@ import {
     Tip,
     cn,
 } from "obp-ui";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { CopyAction, IconAction } from "../../components/ActionButton";
 import { SummaryText } from "../../components/SummaryText";
 import { USAGE_URL } from "../../lib/providers";
 import { activeTemplate } from "../../lib/settings";
 import { tokenText } from "../../lib/text";
-import type { Summary, View } from "../../lib/types";
+import type { PanelRequest, Summary, View } from "../../lib/types";
 import { useSettings, useTheme } from "../../lib/ui";
 import { Composer } from "./Composer";
 import { Conversation } from "./Conversation";
@@ -34,16 +34,18 @@ function sourceText({ read, total, tokens }: Summary): string {
     return [total && `${comments} comments`, tokenText(tokens)].filter(Boolean).join(" · ");
 }
 
-function useReportHeight(onHeight: (height: number) => void) {
-    const ref = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        const element = ref.current;
-        if (!INLINE || !element) return;
-        const observer = new ResizeObserver(() => onHeight(element.offsetHeight));
-        observer.observe(element);
-        return () => observer.disconnect();
-    });
-    return ref;
+function useReportHeight(send: (request: PanelRequest) => void) {
+    return useCallback(
+        (element: HTMLDivElement) => {
+            if (!INLINE) return;
+            const observer = new ResizeObserver(() =>
+                send({ type: "resize", height: element.offsetHeight }),
+            );
+            observer.observe(element);
+            return () => observer.disconnect();
+        },
+        [send],
+    );
 }
 
 function useStickToEnd(turns: Turn[]) {
@@ -72,7 +74,7 @@ export function Panel() {
     const { page, view, status, text, error, turns, summary } = state;
     const answering = turns.some((turn) => turn.status === "writing");
     const { scroller, onScroll } = useStickToEnd(turns);
-    const root = useReportHeight((height) => send({ type: "resize", height }));
+    const root = useReportHeight(send);
     useTheme(settings?.theme);
 
     const shape = settings
@@ -203,7 +205,7 @@ export function Panel() {
                 )}
                 {summary && (
                     <div className="mt-4 -ml-1.5 flex items-center text-sm text-muted-foreground tabular-nums">
-                        <CopyAction text={text} label="Copy summary" />
+                        <CopyAction text={text} refs={state.refs} label="Copy summary" />
                         <IconAction label="Summarise again" onClick={() => run(view, true)}>
                             <IconRefresh />
                         </IconAction>

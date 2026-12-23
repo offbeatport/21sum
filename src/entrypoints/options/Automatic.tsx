@@ -59,7 +59,7 @@ export function Automatic(props: SettingsProps) {
                 <ChipInput
                     id="sites"
                     value={custom}
-                    onValueChange={(sites) => change([...picked, ...sites])}
+                    onValueChange={(sites) => change([...new Set([...picked, ...sites])])}
                     normalize={normalizeSite}
                     placeholder="example.com"
                 />

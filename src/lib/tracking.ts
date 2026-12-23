@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { exclusive } from "./lock";
 import type { PageDoc } from "./types";
 
 export type Follow = {
@@ -40,17 +41,13 @@ export async function getFollows(): Promise<Follows> {
     return ((await browser.storage.local.get("follows")).follows as Follows | undefined) ?? {};
 }
 
-let queue: Promise<unknown> = Promise.resolve();
-
 function mutate(change: (follows: Follows) => void): Promise<void> {
-    const task = queue.then(async () => {
+    return exclusive("follows", async () => {
         const follows = await getFollows();
         change(follows);
         await browser.storage.local.set({ follows });
         await showBadge(follows);
     });
-    queue = task.catch(() => undefined);
-    return task;
 }
 
 export const unreadOf = (follow: Follow) =>
@@ -85,8 +82,10 @@ export async function setFollow(page: PageDoc, on: boolean, own = false): Promis
     const { key, url, title, site, total } = page;
     await mutate((follows) => {
         const existing = follows[key];
-        if (on) follows[key] = { key, url, title, site, seen: total, count: total, own };
-        else if (existing?.own) follows[key] = { ...existing, muted: true };
+        if (on) {
+            const mine = own || Boolean(existing?.own);
+            follows[key] = { key, url, title, site, seen: total, count: total, own: mine };
+        } else if (existing?.own) follows[key] = { ...existing, muted: true };
         else delete follows[key];
     });
 }
@@ -100,7 +99,8 @@ export async function removeFollow(key: string): Promise<void> {
 }
 
 export async function markSeen(key: string): Promise<void> {
-    if (!(await getFollows())[key]) return;
+    const followed = (await getFollows())[key];
+    if (!followed || followed.muted) return;
     const count = await countReplies(key);
     await mutate((follows) => {
         const follow = follows[key];

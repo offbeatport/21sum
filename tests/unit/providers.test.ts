@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { apiError } from "../../src/lib/failure";
 import { chatGptUrl, checkClaims } from "../../src/lib/oauth";
-import { defaultModel, parseModels, readStep, requestBody } from "../../src/lib/providers";
+import {
+    chooseModel,
+    defaultModel,
+    parseModels,
+    readStep,
+    requestBody,
+} from "../../src/lib/providers";
 import { SITES } from "../../src/lib/sites";
 import { readEvents } from "../../src/lib/sse";
 import { nextVisit, unreadOf } from "../../src/lib/tracking";
@@ -45,6 +51,8 @@ describe("providers", () => {
         });
         expect(chatgpt.map(({ id }) => id)).toEqual(["gpt-6.2-sol", "gpt-6-luna"]);
         expect(defaultModel("chatgpt", chatgpt)).toBe("gpt-6-luna");
+        expect(chooseModel("chatgpt", chatgpt, "gpt-6.2-sol")).toBe("gpt-6.2-sol");
+        expect(chooseModel("chatgpt", chatgpt, "retired")).toBe("gpt-6-luna");
         const gemini = parseModels("gemini", {
             data: [{ id: "models/gemini-4-helium" }, { id: "models/gemini-embedding-1" }],
         });
@@ -80,13 +88,19 @@ describe("providers", () => {
         });
         const events: string[] = [];
         for await (const event of readEvents(body)) events.push(event);
-        expect(events).toEqual(['{"a":1}', '{"b":2}']);
+        expect(events).toEqual(['{"a":1}', '{"b":2}', "[DONE]"]);
+        expect(readStep("chat", "[DONE]").done).toBe(true);
     });
 
     it("maps errors to something a person can act on", () => {
         expect(apiError(429, "{}").code).toBe("limit");
         expect(apiError(401, '{"detail":"nope"}')).toMatchObject({ code: "auth", message: "nope" });
         expect(apiError(503, "<html>").code).toBe("network");
+        const streamed = (wire: "chat" | "messages", error: unknown) =>
+            readStep(wire, JSON.stringify({ error })).error?.code;
+        expect(streamed("chat", { code: "rate_limit_exceeded" })).toBe("limit");
+        expect(streamed("chat", { code: 502 })).toBe("network");
+        expect(streamed("messages", { type: "overloaded_error" })).toBe("network");
     });
 });
 
@@ -126,6 +140,7 @@ describe("ChatGPT sign-in", () => {
         expect(() => checkClaims(claims, "other", "no", 1_000_000)).toThrow();
         expect(() => checkClaims(claims, "oaiapp_1", "xx", 1_000_000)).toThrow();
         expect(() => checkClaims(claims, "oaiapp_1", "no", 3_000_000)).toThrow();
+        expect(() => checkClaims({ ...claims, sub: "" }, "oaiapp_1", "no", 1_000_000)).toThrow();
     });
 });
 
@@ -167,7 +182,7 @@ describe("urls", () => {
 
     it("matches sites by host", () => {
         expect(normalizeSite("https://www.Lobste.rs/s/1")).toBe("lobste.rs");
-        expect(normalizeSite("nope")).toBe("");
+        for (const bad of ["nope", ".com", "127.0.0.1"]) expect(normalizeSite(bad)).toBe("");
         expect(matchesSite("https://a.example.com/x", ["example.com"])).toBe(true);
         expect(matchesSite("https://notexample.com/x", ["example.com"])).toBe(false);
     });

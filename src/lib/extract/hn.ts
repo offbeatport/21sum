@@ -1,5 +1,6 @@
 import { plainText, toInt } from "../text";
 import type { Comment, PageDoc } from "../types";
+import { type Unlinked, linkParents } from "./parents";
 
 const MAX_PAGES = 6;
 
@@ -18,20 +19,19 @@ function depthOf(row: Element): number {
 }
 
 export function parseHnComments(doc: Document): Comment[] {
-    const comments: Comment[] = [];
-    for (const row of doc.querySelectorAll("tr.athing.comtr")) {
-        const text = plainText(row.querySelector(".commtext"));
-        if (!text) continue;
-        comments.push({
-            id: row.id,
-            author: row.querySelector(".hnuser")?.textContent?.trim() ?? "unknown",
-            depth: depthOf(row),
-            score: null,
-            created: createdAt(row),
-            text,
-        });
-    }
-    return comments;
+    const rows = [...doc.querySelectorAll("tr.athing.comtr")];
+    return linkParents(
+        rows.map(
+            (row): Unlinked => ({
+                id: row.id,
+                author: row.querySelector(".hnuser")?.textContent?.trim() ?? "unknown",
+                depth: depthOf(row),
+                score: null,
+                created: createdAt(row),
+                text: plainText(row.querySelector(".commtext")),
+            }),
+        ),
+    );
 }
 
 export function parseHn(doc: Document, id: string): PageDoc {

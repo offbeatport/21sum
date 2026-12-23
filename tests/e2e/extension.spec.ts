@@ -154,6 +154,18 @@ test("signs in to ChatGPT through the loopback callback", async ({ context, orig
     expect(context.pages().some((page) => page.url().includes("127.0.0.1"))).toBe(false);
 });
 
+test("signs in to another ChatGPT account after disconnecting", async ({ context, origin }) => {
+    const { options, asked } = await signIn(context, origin, 0);
+    await context.route("https://auth.openai.com/**/revoke", (route) => route.fulfill());
+    await options.getByRole("button", { name: "Only when I ask" }).click();
+    await options.getByRole("button", { name: "Disconnect" }).click();
+    await expect(options.getByText("Signed out · reader@example.com")).toBeVisible();
+    await options.getByRole("button", { name: "Switch account" }).click();
+    await expect(options.getByText("Using ChatGPT plan · reader@example.com")).toBeVisible();
+    expect(asked[1]?.get("client_id")).toBe("dynamic_agent_client");
+    expect(asked[1]?.has("login_hint")).toBe(false);
+});
+
 test("signs in again with the issued client when ChatGPT rejects the code", async ({
     context,
     origin,

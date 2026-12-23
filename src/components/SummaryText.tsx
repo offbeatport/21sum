@@ -22,10 +22,11 @@ type Props = {
 const FONTS = { sans: "font-sans", serif: "font-serif", mono: "font-mono" };
 
 export function SummaryText({ text, refs, settings, onLocate, lede = false }: Props) {
-    const blocks = useMemo(
-        () => parseMarkdown(citationsLast(lede ? withoutLabel(text) : text)),
-        [text, lede],
-    );
+    const cited = Object.keys(refs).length > 0;
+    const blocks = useMemo(() => {
+        const body = lede ? withoutLabel(text) : text;
+        return parseMarkdown(cited ? citationsLast(body) : body, cited);
+    }, [text, lede, cited]);
     const relaxed = settings.spacing === "relaxed";
 
     const cite = (id: string, key: string) => {

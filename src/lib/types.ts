@@ -2,6 +2,7 @@ export type Comment = {
     id: string;
     author: string;
     depth: number;
+    parent: string | null;
     score: number | null;
     created: number | null;
     text: string;
@@ -52,7 +53,7 @@ export type Failure = {
 export type Message = { role: "user" | "assistant"; content: string };
 
 export type PanelRequest =
-    | { type: "load"; token: string }
+    | { type: "load"; token: string; resume?: PageInfo }
     | { type: "run"; view: View; force: boolean }
     | { type: "ask"; id: string; summary: string; history: Message[]; question: string }
     | { type: "stop" }
@@ -85,6 +86,7 @@ export type Layout = "side" | "card" | "inline";
 export type PageCommand =
     | { type: "toggle"; layout: Layout }
     | { type: "visit"; layout: Layout; auto: boolean }
+    | { type: "verify"; token: string }
     | { type: "extract"; token: string }
     | { type: "locate"; id: string }
     | { type: "resize"; height: number }

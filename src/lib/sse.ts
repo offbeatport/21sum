@@ -17,7 +17,7 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
                     .map((line) => line.slice(5).trimStart())
                     .join("\n");
                 buffer = buffer.slice(end + 2);
-                if (data && data !== "[DONE]") yield data;
+                if (data) yield data;
                 end = buffer.indexOf("\n\n");
             }
             if (done) return;

@@ -21,6 +21,24 @@ export function useSettings(
     return [settings, update];
 }
 
+function copySelection(text: string): boolean {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0";
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+}
+
+export function copyText(text: string): Promise<boolean> {
+    return navigator.clipboard.writeText(text).then(
+        () => true,
+        () => copySelection(text),
+    );
+}
+
 export function useStored<T>(area: "local" | "session", key: string): T | undefined {
     const [value, setValue] = useState<T>();
     useEffect(() => {

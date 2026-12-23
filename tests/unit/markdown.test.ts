@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     citationsLast,
+    citedIds,
     keepCitesWithWord,
     parseInline,
     parseMarkdown,
@@ -46,6 +47,25 @@ describe("markdown", () => {
             { type: "text", text: "a snake_case_name" },
         ]);
         expect(withoutCitations("Yes [1][2]. No [3, 4].")).toBe("Yes. No.");
+    });
+});
+
+describe("hostile or unusual replies", () => {
+    it("reads headings in linear time and keeps a trailing C#", () => {
+        const started = performance.now();
+        parseMarkdown(`# ${"#".repeat(100_000)}x`);
+        expect(performance.now() - started).toBeLessThan(200);
+        const heading = (text: string) => [{ type: "heading", content: [{ type: "text", text }] }];
+        expect(parseMarkdown("## Title ##")).toEqual(heading("Title"));
+        expect(parseMarkdown("## Moving to C#")).toEqual(heading("Moving to C#"));
+    });
+
+    it("keeps bracketed numbers when there is nothing to cite", () => {
+        expect(parseInline("use arr[0]", false)).toEqual([
+            { type: "text", text: "use arr" },
+            { type: "text", text: "[0]" },
+        ]);
+        expect([...citedIds("Yes [1][2]. No [3, 4].")]).toEqual(["1", "2", "3", "4"]);
     });
 });
 

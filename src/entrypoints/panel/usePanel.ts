@@ -70,6 +70,12 @@ function endWriting(state: PanelState, patch: Partial<Turn>): PanelState {
     };
 }
 
+function interrupt(state: PanelState): PanelState {
+    const next = endWriting(state, { status: "error", error: INTERRUPTED });
+    const busy = state.status === "reading" || state.status === "writing";
+    return busy ? { ...next, status: "error", error: INTERRUPTED } : next;
+}
+
 function historyOf(turns: Turn[]): Message[] {
     return turns
         .filter((turn) => turn.status === "done")
@@ -124,19 +130,25 @@ type Port = ReturnType<typeof browser.runtime.connect>;
 export function usePanel() {
     const [state, setState] = useState(INITIAL);
     const port = useRef<Port | null>(null);
+    const page = useRef<PageInfo | undefined>(undefined);
 
     const connect = useCallback(() => {
         const next = browser.runtime.connect({ name: "panel" });
         port.current = next;
-        next.onMessage.addListener((event: PanelEvent) =>
-            setState((current) => reduce(current, event)),
-        );
+        next.onMessage.addListener((event: PanelEvent) => {
+            if (event.type === "page") page.current = event.page;
+            setState((current) => reduce(current, event));
+        });
         next.onDisconnect.addListener(() => {
             if (port.current !== next) return;
             port.current = null;
-            setState((current) => endWriting(current, { status: "error", error: INTERRUPTED }));
+            setState(interrupt);
         });
-        next.postMessage({ type: "load", token: location.hash.slice(1) });
+        next.postMessage({
+            type: "load",
+            token: location.hash.slice(1),
+            resume: page.current,
+        } satisfies PanelRequest);
         return next;
     }, []);
 
@@ -153,8 +165,8 @@ export function usePanel() {
 
     const send = useCallback(
         (request: PanelRequest) => {
-            if (port.current) port.current.postMessage(request);
-            else connect();
+            const target = port.current ?? connect();
+            target.postMessage(request);
         },
         [connect],
     );
@@ -191,14 +203,7 @@ export function usePanel() {
             error: null,
         };
         setState((current) => ({ ...current, turns: [...kept, turn] }));
-        const target = port.current ?? connect();
-        target.postMessage({
-            type: "ask",
-            id,
-            summary: state.text,
-            history: historyOf(kept),
-            question,
-        } satisfies PanelRequest);
+        send({ type: "ask", id, summary: state.text, history: historyOf(kept), question });
     };
 
     const stop = () => {

@@ -3,9 +3,36 @@ import { parseHTML } from "linkedom";
 import { describe, expect, it } from "vitest";
 import { parseForum } from "../../src/lib/extract/forum";
 import { parseHn } from "../../src/lib/extract/hn";
+import { linkParents } from "../../src/lib/extract/parents";
 import { parseRedditDom, parseRedditJson } from "../../src/lib/extract/reddit";
 
 const load = (html: string) => parseHTML(html).document as unknown as Document;
+
+describe("parents", () => {
+    it("links replies by depth, also below a removed comment", () => {
+        const item = (id: string, depth: number, text = "x") => ({
+            id,
+            depth,
+            text,
+            author: "a",
+            score: null,
+            created: null,
+        });
+        const linked = linkParents([
+            item("a", 0),
+            item("gone", 0, ""),
+            item("b", 1),
+            item("c", 2),
+            item("d", 1),
+        ]);
+        expect(linked.map(({ id, parent }) => [id, parent])).toEqual([
+            ["a", null],
+            ["b", "gone"],
+            ["c", "b"],
+            ["d", "gone"],
+        ]);
+    });
+});
 
 describe("Hacker News", () => {
     const page = parseHn(load(readFileSync("tests/fixtures/hn.html", "utf8")), "100");
@@ -73,6 +100,7 @@ describe("Reddit", () => {
             ["t1_b", 1],
             ["t1_c", 0],
         ]);
+        expect(page?.comments.map(({ parent }) => parent)).toEqual(["t1_a", null]);
         expect(page).toMatchObject({ total: 9, title: "Hello", body: "Body" });
     });
 

@@ -1,6 +1,7 @@
 import { type Browser, browser } from "wxt/browser";
-import { cacheKey, readCache, writeCache } from "./cache";
+import { cacheKey, outgrown, readCache, writeCache } from "./cache";
 import { SumError, toFailure } from "./failure";
+import { citedIds } from "./markdown";
 import { followUp, freshComments, prepare } from "./prompt";
 import { generate, providerOf } from "./providers";
 import { getSecrets, isConnected } from "./secrets";
@@ -17,6 +18,7 @@ import type { PageCommand, PageDoc, PanelEvent, PanelRequest, View } from "./typ
 
 type Port = Browser.runtime.Port;
 type Ask = Extract<PanelRequest, { type: "ask" }>;
+type Load = Extract<PanelRequest, { type: "load" }>;
 
 async function activeAccount() {
     const [settings, secrets] = await Promise.all([getSettings(), getSecrets()]);
@@ -36,12 +38,35 @@ export function openSession(port: Port): void {
     let running: AbortController | null = null;
     let answering: AbortController | null = null;
 
-    const emit = (event: PanelEvent) => port.postMessage(event);
+    let connected = true;
+    let request: Load | null = null;
+    let verified: Promise<boolean> = Promise.resolve(false);
+    let opened: Promise<View | null> = Promise.resolve(null);
+
+    const emit = (event: PanelEvent) => {
+        if (connected) port.postMessage(event);
+    };
     const tell = (command: PageCommand) => browser.tabs.sendMessage(tabId, command);
 
-    async function load(token: string) {
+    async function load(message: Load) {
+        request = message;
+        verified = tell({ type: "verify", token: message.token }).then(
+            (answer) => answer === true,
+            () => false,
+        );
+        opened = openPage(message);
+        const view = await opened;
+        if (view) await run(view, false);
+    }
+
+    async function openPage({ token, resume }: Load): Promise<View | null> {
+        if (!(await verified)) return null;
         page = (await tell({ type: "extract", token })) as PageDoc | null;
         if (!page) throw new SumError("empty", "This page can't be read.");
+        if (resume) {
+            since = resume.since;
+            return null;
+        }
         const [settings, follows] = await Promise.all([getSettings(), getFollows()]);
         since = page.site === "web" ? null : await recordVisit(page.key);
         const own = page.me !== null && page.me === page.author;
@@ -63,7 +88,7 @@ export function openSession(port: Port): void {
                 unreadElsewhere: unreadThreads(follows, page.key),
             },
         });
-        await run(view, false);
+        return view;
     }
 
     async function run(view: View, force: boolean) {
@@ -80,7 +105,8 @@ export function openSession(port: Port): void {
             const key = await cacheKey(page, settings, model, view, since);
             const cached = force ? null : await readCache(key);
             if (signal.aborted) return;
-            if (cached) return emit({ type: "done", summary: cached });
+            if (cached && !(view === "all" && outgrown(cached, page)))
+                return emit({ type: "done", summary: cached });
             const limit = READ_LIMIT_TOKENS[settings.readLimit];
             const { system, input, refs, read, total } = prepare(
                 page,
@@ -105,9 +131,10 @@ export function openSession(port: Port): void {
             });
             if (signal.aborted) return;
             if (!text.trim()) throw new SumError("other", "The model returned nothing. Try again.");
+            const cited = citedIds(text);
             const summary = {
                 text,
-                refs,
+                refs: Object.fromEntries(Object.entries(refs).filter(([id]) => cited.has(id))),
                 read,
                 total,
                 tokens,
@@ -116,6 +143,7 @@ export function openSession(port: Port): void {
                 at: Date.now(),
             };
             await writeCache(key, summary);
+            if (signal.aborted) return;
             emit({ type: "done", summary });
         } catch (error) {
             if (!signal.aborted) emit({ type: "error", error: toFailure(error) });
@@ -157,27 +185,35 @@ export function openSession(port: Port): void {
     }
 
     async function handle(message: PanelRequest) {
-        if (message.type === "load") await load(message.token);
-        else if (message.type === "run") await run(message.view, message.force);
-        else if (message.type === "ask") await answer(message);
-        else if (message.type === "stop") answering?.abort();
+        if (message.type === "load") return load(message);
+        if (!(await verified)) return;
+        if (message.type === "stop") return answering?.abort();
+        if (message.type === "options") return openOptions(message.section);
+        if (message.type === "resize" || message.type === "close") {
+            await tell(message);
+            return;
+        }
+        await opened.catch(() => null);
+        if (message.type === "run") {
+            if (page) await run(message.view, message.force);
+            else if (request) await load({ type: "load", token: request.token });
+        } else if (message.type === "ask") await answer(message);
         else if (message.type === "follow" && page) {
             await (message.on ? setFollow(page, true) : removeFollow(page.key));
         } else if (message.type === "locate") {
             const found = await tell(message);
             if (!found && page) await browser.tabs.create({ url: commentUrl(page, message.id) });
-        } else if (message.type === "resize" || message.type === "close") await tell(message);
-        else if (message.type === "options") {
-            await openOptions(message.section);
         }
     }
 
     port.onMessage.addListener((message: PanelRequest) => {
         handle(message).catch((error) => {
-            if (message.type === "load") emit({ type: "error", error: toFailure(error) });
+            if (message.type === "load" || message.type === "run")
+                emit({ type: "error", error: toFailure(error) });
         });
     });
     port.onDisconnect.addListener(() => {
+        connected = false;
         running?.abort();
         answering?.abort();
     });

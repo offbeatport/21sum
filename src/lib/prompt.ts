@@ -1,6 +1,6 @@
 import { withoutCitations } from "./markdown";
 import { type Settings, activeTemplate } from "./settings";
-import { clip, estimateTokens } from "./text";
+import { clip, clipTokens, estimateTokens } from "./text";
 import type { Comment, Message, PageDoc, Ref, View } from "./types";
 
 const HISTORY_MESSAGES = 12;
@@ -15,11 +15,10 @@ const LENGTHS: Record<Settings["length"], string> = {
 type Numbered = { comment: Comment; index: number; parent: number | null; text: string };
 
 function number(comments: Comment[]): Numbered[] {
-    const trail: number[] = [];
+    const seen = new Map<string, number>();
     return comments.map((comment, index) => {
-        trail.length = Math.min(trail.length, comment.depth);
-        const parent = trail.at(-1) ?? null;
-        trail.push(index);
+        const parent = comment.parent === null ? null : (seen.get(comment.parent) ?? null);
+        seen.set(comment.id, index);
         return { comment, index, parent, text: clip(comment.text, LONG_COMMENT) };
     });
 }
@@ -87,7 +86,7 @@ export function prepare(
     view: View,
     since: number | null,
 ): Prepared {
-    const body = clip(page.body, Math.floor(limit * (page.comments.length ? 0.4 : 1)) * 4);
+    const body = clipTokens(page.body, limit * (page.comments.length ? 0.4 : 1));
     const budget = limit - estimateTokens(body);
     const fresh = new Set(freshComments(page, since).map((comment) => comment.id));
     const all = number(page.comments);

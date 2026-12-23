@@ -17,13 +17,13 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import { toFailure } from "../../lib/failure";
-import { signOutChatGpt, startLogin } from "../../lib/oauth";
+import { forgetChatGpt, signOutChatGpt, startLogin } from "../../lib/oauth";
 import {
     type Model,
     PROVIDERS,
     type Provider,
     USAGE_URL,
-    defaultModel,
+    chooseModel,
     listModels,
     providerOrigins,
 } from "../../lib/providers";
@@ -109,7 +109,7 @@ function KeyForm({
                 <Button type="submit" loading={busy} disabled={!key.trim()}>
                     Connect
                 </Button>
-                <Button variant="ghost" onClick={onCancel}>
+                <Button type="button" variant="ghost" onClick={onCancel}>
                     Cancel
                 </Button>
             </div>
@@ -163,14 +163,16 @@ export function Account({ settings, update }: Props) {
     const [notice, setNotice] = useState<string | null>(null);
     const error = notice ?? login?.error?.message;
 
+    const fail = (cause: unknown) => setNotice(toFailure(cause).message);
+
     const activate = async (id: ProviderId) => {
         const models = await listModels(id);
         await browser.storage.local.set({ [`models:${id}`]: models });
-        const model = settings.models[id] || defaultModel(id, models);
+        const model = chooseModel(id, models, settings.models[id]);
         update({ provider: id, models: { ...settings.models, [id]: model } });
     };
 
-    const connect = async (provider: Provider) => {
+    const connect = async (provider: Provider, another = false) => {
         const granted = await allow(provider.id);
         setNotice(null);
         await browser.storage.session.remove("login");
@@ -178,8 +180,9 @@ export function Account({ settings, update }: Props) {
             setNotice(`21sum needs your permission to reach ${provider.name}.`);
             return;
         }
+        if (another) await forgetChatGpt();
         if (provider.id === "chatgpt" || provider.id === "openrouter") {
-            await startLogin(provider.id);
+            await startLogin(provider.id).catch(fail);
         } else setEditing(provider.id);
     };
 
@@ -206,16 +209,17 @@ export function Account({ settings, update }: Props) {
         update({ provider: next?.id ?? null });
     };
 
-    const use = (id: ProviderId) =>
-        activate(id).catch((cause) => setNotice(toFailure(cause).message));
+    const use = (id: ProviderId) => activate(id).catch(fail);
 
     const inUse = PROVIDERS.find(({ id }) => id === settings.provider && isConnected(secrets, id));
     const others = PROVIDERS.filter((provider) => provider !== inUse);
 
-    const describe = ({ id, about }: Provider) =>
-        id === "chatgpt" && isConnected(secrets, id)
-            ? `Using ChatGPT plan · ${secrets.chatgpt?.email ?? "Signed in"}`
-            : about;
+    const describe = ({ id, about }: Provider) => {
+        if (id !== "chatgpt" || !secrets.chatgpt) return about;
+        const { email } = secrets.chatgpt;
+        if (isConnected(secrets, id)) return `Using ChatGPT plan · ${email ?? "Signed in"}`;
+        return email ? `Signed out · ${email}` : about;
+    };
 
     const list = (
         <ul className="divide-y rounded-lg border bg-card px-5">
@@ -233,6 +237,11 @@ export function Account({ settings, update }: Props) {
                                     </Button>
                                     <Button onClick={() => use(id)}>Use this</Button>
                                 </>
+                            )}
+                            {!connected && id === "chatgpt" && secrets.chatgpt && (
+                                <Button variant="ghost" onClick={() => connect(provider, true)}>
+                                    Switch account
+                                </Button>
                             )}
                             {!connected && editing !== id && (
                                 <Button

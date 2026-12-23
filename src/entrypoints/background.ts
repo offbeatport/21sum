@@ -1,11 +1,11 @@
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { toFailure } from "../lib/failure";
-import { CHATGPT_CALLBACK, OPENROUTER_CALLBACK, finishLogin } from "../lib/oauth";
-import { defaultModel, listModels } from "../lib/providers";
+import { CHATGPT_CALLBACK, OPENROUTER_CALLBACK, claimLogin, finishLogin } from "../lib/oauth";
+import { chooseModel, listModels } from "../lib/providers";
 import { openOptions, openSession } from "../lib/session";
 import { type ProviderId, getSettings, updateSettings } from "../lib/settings";
-import { checkFollows } from "../lib/tracking";
+import { checkFollows, getFollows, showBadge } from "../lib/tracking";
 import type { PageCommand } from "../lib/types";
 import { matchesSite } from "../lib/urls";
 
@@ -31,22 +31,21 @@ async function visit(tabId: number, url: string): Promise<void> {
 async function useProvider(provider: ProviderId): Promise<void> {
     const models = await listModels(provider);
     const settings = await getSettings();
-    const chosen = settings.models[provider];
-    const model = models.some(({ id }) => id === chosen) ? chosen : defaultModel(provider, models);
+    const model = chooseModel(provider, models, settings.models[provider]);
     await browser.storage.local.set({ [`models:${provider}`]: models });
     await updateSettings({
         provider,
-        models: { ...settings.models, [provider]: model ?? "" },
+        models: { ...settings.models, [provider]: model },
     });
 }
 
 async function completeLogin(tabId: number, url: string): Promise<void> {
-    const { pending } = await browser.storage.session.get("pending");
-    if ((pending as { tabId?: number } | undefined)?.tabId !== tabId) return;
+    const pending = await claimLogin(url, tabId);
+    if (!pending) return;
     const closeTab = () => browser.tabs.remove(tabId).catch(() => undefined);
     await browser.tabs.update(tabId, { url: "about:blank" }).catch(() => undefined);
     try {
-        const provider = await finishLogin(url, tabId);
+        const provider = await finishLogin(pending, url);
         if (!provider) return;
         await closeTab();
         await useProvider(provider);
@@ -57,6 +56,11 @@ async function completeLogin(tabId: number, url: string): Promise<void> {
     }
 }
 
+async function scheduleChecks(): Promise<void> {
+    if (await browser.alarms.get(CHECK_ALARM)) return;
+    await browser.alarms.create(CHECK_ALARM, { periodInMinutes: 30 });
+}
+
 export default defineBackground(() => {
     browser.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 
@@ -64,7 +68,9 @@ export default defineBackground(() => {
         if (reason === "install") void openOptions();
     });
 
-    browser.alarms.create(CHECK_ALARM, { periodInMinutes: 30 });
+    browser.runtime.onStartup.addListener(() => void getFollows().then(showBadge));
+
+    void scheduleChecks();
     browser.alarms.onAlarm.addListener(({ name }) => {
         if (name === CHECK_ALARM) void checkFollows();
     });

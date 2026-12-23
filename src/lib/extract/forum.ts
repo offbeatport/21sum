@@ -1,5 +1,6 @@
 import { plainText, toInt } from "../text";
 import type { Comment, PageDoc } from "../types";
+import { type Unlinked, linkParents } from "./parents";
 
 type Reader = {
     post: string;
@@ -68,14 +69,12 @@ function ancestors(element: Element, selector: string): number {
 }
 
 function readComments(doc: Document, reader: Reader): Comment[] {
-    const comments: Comment[] = [];
+    const comments: Unlinked[] = [];
     for (const element of doc.querySelectorAll(reader.item)) {
         const own = (selector: string) =>
             [...element.querySelectorAll(selector)].find(
                 (found) => found.closest(reader.item) === element,
             );
-        const text = plainText(own(reader.text));
-        if (!text) continue;
         const name = own(reader.author)?.firstChild?.textContent ?? "";
         comments.push({
             id: element.id,
@@ -83,11 +82,11 @@ function readComments(doc: Document, reader: Reader): Comment[] {
             depth: ancestors(element, reader.nest),
             score: reader.score ? toInt(own(reader.score)?.textContent) : null,
             created: null,
-            text,
+            text: plainText(own(reader.text)),
         });
     }
     const top = Math.min(...comments.map(({ depth }) => depth));
-    return comments.map((comment) => ({ ...comment, depth: comment.depth - top }));
+    return linkParents(comments.map((comment) => ({ ...comment, depth: comment.depth - top })));
 }
 
 export function parseForum(doc: Document, host: string, key: string, url: string): PageDoc | null {

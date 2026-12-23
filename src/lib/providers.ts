@@ -161,6 +161,10 @@ export function defaultModel(id: ProviderId, models: Model[]): string {
     return models[0]?.id ?? "";
 }
 
+export function chooseModel(id: ProviderId, models: Model[], saved: string | undefined): string {
+    return models.some((model) => model.id === saved) ? (saved ?? "") : defaultModel(id, models);
+}
+
 export async function listModels(id: ProviderId): Promise<Model[]> {
     const provider = providerOf(id);
     const headers = headersFor(provider, await credential(id));
@@ -226,6 +230,7 @@ export function requestBody(
 export type Step = { text?: string; tokens?: number; done?: boolean; error?: SumError };
 
 export function readStep(wire: Wire, data: string): Step {
+    if (data === "[DONE]") return { done: true };
     const event = JSON.parse(data);
     if (wire === "responses") {
         const usage = event.response?.usage;
@@ -239,7 +244,7 @@ export function readStep(wire: Wire, data: string): Step {
         }
         return {};
     }
-    if (event.error) return { error: apiError(event.error.code ?? 400, data) };
+    if (event.error) return { error: apiError(Number(event.error.code) || 400, data) };
     if (wire === "messages") {
         if (event.type === "content_block_delta") return { text: event.delta?.text };
         if (event.type === "message_start") return { tokens: event.message?.usage?.input_tokens };

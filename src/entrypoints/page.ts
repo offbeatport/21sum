@@ -18,8 +18,14 @@ let dismissed: string | null = null;
 let restoreMargin: (() => void) | null = null;
 
 function read(target: Target): Promise<PageDoc> {
-    if (reading?.key !== target.key) reading = { key: target.key, page: extractPage(target) };
-    return reading.page;
+    if (reading?.key === target.key) return reading.page;
+    const page = extractPage(target);
+    const attempt = { key: target.key, page };
+    reading = attempt;
+    page.catch(() => {
+        if (reading === attempt) reading = null;
+    });
+    return page;
 }
 
 const FRAME = "border:0;display:block;width:100%;height:100%;opacity:0;transition:opacity .15s;";
@@ -77,6 +83,7 @@ function mount(target: Target, layout: Layout) {
     host.style.cssText = `all:initial;${STYLES[shape]}`;
     const frame = document.createElement("iframe");
     frame.title = "21sum summary";
+    frame.allow = "clipboard-write";
     frame.style.cssText = FRAME;
     frame.src = `${browser.runtime.getURL("/panel.html")}?layout=${shape}#${token}`;
     host.attachShadow({ mode: "closed" }).append(frame);
@@ -115,7 +122,7 @@ async function visit(layout: Layout, auto: boolean) {
     const words = page.comments.reduce((sum, item) => sum + wordCount(item.text), 0);
     const stillHere = identify(location.href)?.key === target.key;
     const enough = words + wordCount(page.body) >= WORTH_READING;
-    if (stillHere && enough && !mounted) mount(target, layout);
+    if (stillHere && enough && !mounted && dismissed !== target.key) mount(target, layout);
 }
 
 async function handle(command: PageCommand): Promise<unknown> {
@@ -133,10 +140,12 @@ async function handle(command: PageCommand): Promise<unknown> {
                 mount(target, command.layout);
             }
             return;
-        case "extract":
-            if (!target || !mounted || command.token !== mounted.token) return null;
+        case "verify":
+            if (mounted?.token !== command.token) return false;
             mounted.frame.style.opacity = "1";
-            return read(target);
+            return true;
+        case "extract":
+            return target && mounted?.token === command.token ? read(target) : null;
         case "locate":
             return locate(command.id);
         case "resize":

@@ -2,6 +2,8 @@ import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { Button, Tip } from "obp-ui";
 import { type ReactNode, useState } from "react";
 import { withoutCitations } from "../lib/markdown";
+import type { Ref } from "../lib/types";
+import { copyText } from "../lib/ui";
 
 type Props = { label: string; onClick: () => void; children: ReactNode; disabled?: boolean };
 
@@ -22,10 +24,13 @@ export function IconAction({ label, onClick, children, disabled }: Props) {
     );
 }
 
-export function CopyAction({ text, label }: { text: string; label: string }) {
+type CopyProps = { text: string; refs: Record<string, Ref>; label: string };
+
+export function CopyAction({ text, refs, label }: CopyProps) {
     const [copied, setCopied] = useState(false);
     const copy = async () => {
-        await navigator.clipboard.writeText(withoutCitations(text));
+        const cited = Object.keys(refs).length > 0;
+        if (!(await copyText(cited ? withoutCitations(text) : text))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 1_500);
     };

@@ -21,12 +21,14 @@ export function identify(raw: string): Target | null {
     return { site: "web", id: page, key: `web:${page}` };
 }
 
+const DOMAIN = /^[^.]+(?:\.[^.]+)*\.[a-z][^.]*$/;
+
 export function normalizeSite(raw: string): string {
     const value = raw.trim().toLowerCase();
     const candidate = value.includes("://") ? value : `https://${value}`;
     if (!URL.canParse(candidate)) return "";
     const host = new URL(candidate).hostname.replace(/^www\./, "");
-    return host.includes(".") ? host : "";
+    return DOMAIN.test(host) ? host : "";
 }
 
 export function matchesSite(raw: string, sites: string[]): boolean {

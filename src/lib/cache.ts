@@ -38,13 +38,25 @@ export async function readCache(key: string): Promise<Summary | null> {
     return ((await browser.storage.local.get(key))[key] as Summary | undefined) ?? null;
 }
 
-export async function writeCache(key: string, summary: Summary): Promise<void> {
-    await browser.storage.local.set({ [key]: summary });
+export function outgrown(summary: Summary, page: PageDoc): boolean {
+    return page.total > summary.total * 1.5 + 5;
+}
+
+async function prune(keep: number): Promise<void> {
     const all = await browser.storage.local.get(null);
     const stale = Object.entries(all)
         .filter(([name]) => name.startsWith(PREFIX))
         .sort(([, a], [, b]) => (b as Summary).at - (a as Summary).at)
-        .slice(MAX_ENTRIES)
+        .slice(keep)
         .map(([name]) => name);
     if (stale.length) await browser.storage.local.remove(stale);
+}
+
+export async function writeCache(key: string, summary: Summary): Promise<void> {
+    try {
+        await browser.storage.local.set({ [key]: summary });
+        await prune(MAX_ENTRIES);
+    } catch {
+        await prune(0).catch(() => undefined);
+    }
 }

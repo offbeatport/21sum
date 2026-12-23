@@ -1,5 +1,6 @@
 import { browser } from "wxt/browser";
 import { SumError, apiError } from "./failure";
+import { exclusive } from "./lock";
 import { type ChatGptAccount, getSecrets, setKey, updateSecrets } from "./secrets";
 
 const ISSUER = "https://auth.openai.com";
@@ -14,6 +15,8 @@ const SCOPES = `openid profile email offline_access resource.invoke ${PLAN_SCOPE
 
 export const CHATGPT_CALLBACK = "http://127.0.0.1:1455/auth/callback";
 export const OPENROUTER_CALLBACK = "http://localhost:1455/openrouter/callback";
+
+const CALLBACKS = { chatgpt: CHATGPT_CALLBACK, openrouter: OPENROUTER_CALLBACK };
 
 export type Pending = {
     provider: "chatgpt" | "openrouter";
@@ -136,7 +139,9 @@ export function checkClaims(claims: Claims, clientId: string, nonce: string, now
         claims.iss === ISSUER &&
         audience.includes(clientId) &&
         claims.exp * 1000 > now &&
-        claims.nonce === nonce;
+        claims.nonce === nonce &&
+        typeof claims.sub === "string" &&
+        claims.sub !== "";
     if (!valid)
         throw new SumError("auth", "ChatGPT returned a sign-in that could not be verified.");
 }
@@ -147,7 +152,7 @@ async function verifyIdToken(token: string, clientId: string, nonce: string) {
     const { kid, alg } = decode(head);
     const { keys } = await (await fetch(JWKS_URL)).json();
     const jwk = keys.find((key: { kid: string }) => key.kid === kid);
-    if (!jwk || alg !== "RS256") throw new SumError("auth", "Unknown ChatGPT signing key.");
+    if (!kid || !jwk || alg !== "RS256") throw new SumError("auth", "Unknown ChatGPT signing key.");
     const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
     const key = await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
     const signed = new TextEncoder().encode(`${head}.${body}`);
@@ -156,6 +161,20 @@ async function verifyIdToken(token: string, clientId: string, nonce: string) {
     const claims = decode(body) as Claims & { email?: string };
     checkClaims(claims, clientId, nonce, Date.now());
     return claims;
+}
+
+const allowsPlan = (scope: string | undefined) => (scope ?? "").split(" ").includes(PLAN_SCOPE);
+
+async function revoke(clientId: string, refreshToken: string): Promise<boolean> {
+    const response = await fetch(REVOKE_URL, {
+        method: "POST",
+        body: new URLSearchParams({
+            token: refreshToken,
+            token_type_hint: "refresh_token",
+            client_id: clientId,
+        }),
+    }).catch(() => null);
+    return Boolean(response?.ok);
 }
 
 async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise<boolean> {
@@ -187,54 +206,73 @@ async function finishChatGpt(pending: Pending, params: URLSearchParams): Promise
     if (pending.subject && pending.subject !== claims.sub) {
         throw new SumError("auth", "ChatGPT returned a different account.");
     }
-    const planEnabled = (tokens.scope ?? "").split(" ").includes(PLAN_SCOPE);
-    await updateSecrets({
-        chatgpt: {
-            clientId,
-            subject: claims.sub,
-            email: claims.email ?? null,
-            idToken: tokens.id_token,
-            accessToken: tokens.access_token,
-            refreshToken: tokens.refresh_token,
-            expiresAt: Date.now() + tokens.expires_in * 1000,
-            planEnabled,
-        },
-    });
+    const planEnabled = allowsPlan(tokens.scope);
+    const identity = {
+        clientId,
+        subject: claims.sub,
+        email: claims.email ?? null,
+        idToken: tokens.id_token,
+        planEnabled,
+    };
     if (!planEnabled) {
+        await updateSecrets({ chatgpt: identity });
+        if (tokens.refresh_token) await revoke(clientId, tokens.refresh_token);
         throw new SumError(
             "auth",
             "Signed in, but plan use is off. Connect again and allow 21sum to use your plan.",
         );
     }
+    await updateSecrets({
+        chatgpt: {
+            ...identity,
+            accessToken: tokens.access_token,
+            refreshToken: tokens.refresh_token,
+            expiresAt: Date.now() + tokens.expires_in * 1000,
+        },
+    });
     return true;
 }
 
 async function finishOpenRouter(pending: Pending, params: URLSearchParams): Promise<boolean> {
+    const code = params.get("code");
+    if (!code) throw new SumError("auth", "OpenRouter did not finish the sign-in.");
     const response = await fetch("https://openrouter.ai/api/v1/auth/keys", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-            code: params.get("code"),
+            code,
             code_verifier: pending.verifier,
             code_challenge_method: "S256",
         }),
     });
     if (!response.ok) throw apiError(response.status, await response.text());
     const { key } = await response.json();
+    if (typeof key !== "string" || !key) {
+        throw new SumError("auth", "OpenRouter did not return a key.");
+    }
     await setKey("openrouter", key);
     return true;
 }
 
 const usedStates = new Set<string>();
 
-export async function finishLogin(url: string, tabId: number): Promise<Pending["provider"] | null> {
+export async function claimLogin(url: string, tabId: number): Promise<Pending | null> {
     const stored = await browser.storage.session.get("pending");
     const pending = stored.pending as Pending | undefined;
-    const params = new URL(url).searchParams;
-    if (!pending || pending.tabId !== tabId || params.get("state") !== pending.state) return null;
+    if (!pending || pending.tabId !== tabId) return null;
+    if (!url.startsWith(`${CALLBACKS[pending.provider]}?`)) return null;
+    if (new URL(url).searchParams.get("state") !== pending.state) return null;
     if (usedStates.has(pending.state)) return null;
     usedStates.add(pending.state);
     await browser.storage.session.remove("pending");
+    return pending;
+}
+
+export async function finishLogin(
+    pending: Pending,
+    url: string,
+): Promise<Pending["provider"] | null> {
+    const params = new URL(url).searchParams;
     if (params.has("error")) throw new SumError("auth", "Sign-in was cancelled.");
     const finish = pending.provider === "chatgpt" ? finishChatGpt : finishOpenRouter;
     return (await finish(pending, params)) ? pending.provider : null;
@@ -242,8 +280,6 @@ export async function finishLogin(url: string, tabId: number): Promise<Pending["
 
 const DEAD_SESSION =
     /invalid_grant|invalid_refresh_token|token_expired|refresh_token_(expired|invalidated|reused)/;
-
-let refreshing: Promise<string> | null = null;
 
 async function refresh(account: ChatGptAccount): Promise<string> {
     const response = await fetch(TOKEN_URL, {
@@ -262,6 +298,10 @@ async function refresh(account: ChatGptAccount): Promise<string> {
         throw new SumError("auth", "Your ChatGPT session ended. Connect it again.");
     }
     const tokens: TokenResponse = await response.json();
+    if (tokens.scope && !allowsPlan(tokens.scope)) {
+        await forgetSession(account);
+        throw new SumError("auth", "Plan use is off for 21sum. Connect ChatGPT again.");
+    }
     await updateSecrets({
         chatgpt: {
             ...account,
@@ -269,9 +309,6 @@ async function refresh(account: ChatGptAccount): Promise<string> {
             refreshToken: tokens.refresh_token ?? account.refreshToken,
             idToken: tokens.id_token ?? account.idToken,
             expiresAt: Date.now() + tokens.expires_in * 1000,
-            planEnabled: tokens.scope
-                ? tokens.scope.split(" ").includes(PLAN_SCOPE)
-                : account.planEnabled,
         },
     });
     return tokens.access_token;
@@ -279,7 +316,8 @@ async function refresh(account: ChatGptAccount): Promise<string> {
 
 async function currentToken(): Promise<string> {
     const account = (await getSecrets()).chatgpt;
-    if (!account?.refreshToken) throw new SumError("connect", "Connect ChatGPT first.");
+    if (!account?.refreshToken || !account.planEnabled)
+        throw new SumError("connect", "Connect ChatGPT first.");
     if (account.accessToken && (account.expiresAt ?? 0) > Date.now() + 90_000) {
         return account.accessToken;
     }
@@ -287,29 +325,22 @@ async function currentToken(): Promise<string> {
 }
 
 export function chatGptToken(): Promise<string> {
-    refreshing ??= currentToken().finally(() => {
-        refreshing = null;
-    });
-    return refreshing;
+    return exclusive("chatgpt-session", currentToken);
 }
 
 async function forgetSession({ clientId, subject, email }: ChatGptAccount): Promise<void> {
     await updateSecrets({ chatgpt: { clientId, subject, email } });
 }
 
-export async function signOutChatGpt(): Promise<boolean> {
-    const account = (await getSecrets()).chatgpt;
-    if (!account) return true;
-    const response = account.refreshToken
-        ? await fetch(REVOKE_URL, {
-              method: "POST",
-              body: new URLSearchParams({
-                  token: account.refreshToken,
-                  token_type_hint: "refresh_token",
-                  client_id: account.clientId,
-              }),
-          }).catch(() => null)
-        : null;
-    await forgetSession(account);
-    return !account.refreshToken || Boolean(response?.ok);
+export function signOutChatGpt(): Promise<boolean> {
+    return exclusive("chatgpt-session", async () => {
+        const account = (await getSecrets()).chatgpt;
+        if (!account) return true;
+        const { clientId, refreshToken } = account;
+        const revoked = !refreshToken || (await revoke(clientId, refreshToken));
+        await forgetSession(account);
+        return revoked;
+    });
 }
+
+export const forgetChatGpt = (): Promise<void> => updateSecrets({ chatgpt: undefined });

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { followUp, freshComments, prepare, selectComments } from "../../src/lib/prompt";
 import { DEFAULT_SETTINGS } from "../../src/lib/settings";
-import { estimateTokens } from "../../src/lib/text";
+import { clip, estimateTokens } from "../../src/lib/text";
 import type { Comment, PageDoc } from "../../src/lib/types";
 
 const make = (index: number, patch: Partial<Comment> = {}): Comment => ({
     id: `c${index}`,
     author: `user${index}`,
     depth: 0,
+    parent: null,
     score: null,
     created: index * 1000,
     text: "word ".repeat(80),
@@ -46,7 +47,7 @@ describe("selectComments", () => {
         const comments = [
             ...Array.from({ length: 60 }, (_, i) => make(i)),
             make(60),
-            make(61, { depth: 1, score: 100_000 }),
+            make(61, { depth: 1, parent: "c60", score: 100_000 }),
         ];
         const chosen = selectComments(comments, 1_000).map((item) => item.index);
         expect(chosen).toContain(61);
@@ -56,14 +57,19 @@ describe("selectComments", () => {
 
 describe("prepare", () => {
     it("numbers comments and maps the numbers back", () => {
-        const comments = [make(1), make(2, { depth: 1 })];
+        const comments = [make(1), make(2, { depth: 1, parent: "c1" })];
         const result = prepare(page(comments), DEFAULT_SETTINGS, 8_000, "all", null);
         expect(result.input).toContain("[2] user2 replying to user1:");
         expect(result.refs["2"]?.id).toBe("c2");
     });
 
     it("sends only new comments on a return visit, without the reader's own", () => {
-        const comments = [make(1), make(2), make(3, { author: "me" }), make(4, { depth: 1 })];
+        const comments = [
+            make(1),
+            make(2),
+            make(3, { author: "me" }),
+            make(4, { depth: 1, parent: "c3" }),
+        ];
         const doc = page(comments, "me");
         expect(freshComments(doc, 1_500).map(({ id }) => id)).toEqual(["c2", "c4"]);
         const result = prepare(doc, DEFAULT_SETTINGS, 8_000, "new", 1_500);
@@ -71,6 +77,26 @@ describe("prepare", () => {
         expect(result.system).toContain('The reader is "me"');
         expect(result.input).toContain('context: "word');
         expect(result.input).not.toContain("[1]");
+    });
+});
+
+describe("limits", () => {
+    it("counts wide characters when it cuts a long page", () => {
+        const doc = { ...page([make(1)]), body: "漢".repeat(20_000) };
+        const { input, refs } = prepare(doc, DEFAULT_SETTINGS, 8_000, "all", null);
+        expect(estimateTokens(input)).toBeLessThan(8_000);
+        expect(Object.keys(refs)).toEqual(["1"]);
+    });
+
+    it("never cuts an emoji in half", () => {
+        for (const size of [4, 5, 6, 7])
+            expect(clip("😀".repeat(9), size).isWellFormed()).toBe(true);
+    });
+
+    it("does not name a parent that was removed", () => {
+        const comments = [make(1), make(2, { depth: 1, parent: "gone" })];
+        const { input } = prepare(page(comments), DEFAULT_SETTINGS, 8_000, "all", null);
+        expect(input).not.toContain("replying to");
     });
 });
 

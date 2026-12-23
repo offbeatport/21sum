@@ -15,10 +15,11 @@ import { type SettingsProps, useSites } from "./useSites";
 
 export function Welcome({ settings, update }: SettingsProps) {
     const popup = useRef<HTMLDivElement>(null);
-    const [picked, setPicked] = useState(settings.autoSites);
+    const [changed, setChanged] = useState<string[] | null>(null);
+    const picked = changed ?? settings.autoSites;
     const { change, error } = useSites({ settings, update });
     const pick = (host: string, on: boolean) =>
-        setPicked((hosts) => (on ? [...hosts, host] : hosts.filter((item) => item !== host)));
+        setChanged(on ? [...picked, host] : picked.filter((item) => item !== host));
 
     return (
         <Dialog

@@ -17,13 +17,29 @@ export function tidy(text: string): string {
 }
 
 export function clip(text: string, max: number): string {
-    return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+    if (text.length <= max) return text;
+    const kept = text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "");
+    return `${kept.trimEnd()}…`;
 }
 
+const tokensIn = (char: string) =>
+    char.charCodeAt(0) > 0x2e7f ? 1 + (char.length - 1) / 4 : char.length / 4;
+
 export function estimateTokens(text: string): number {
-    let wide = 0;
-    for (const char of text) if (char.charCodeAt(0) > 0x2e7f) wide++;
-    return Math.ceil((text.length - wide) / 4 + wide);
+    let tokens = 0;
+    for (const char of text) tokens += tokensIn(char);
+    return Math.ceil(tokens);
+}
+
+export function clipTokens(text: string, max: number): string {
+    let tokens = 0;
+    let end = 0;
+    for (const char of text) {
+        tokens += tokensIn(char);
+        if (tokens > max) return `${text.slice(0, end).trimEnd()}…`;
+        end += char.length;
+    }
+    return text;
 }
 
 export function wordCount(text: string): number {

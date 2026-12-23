@@ -32,9 +32,11 @@ function detailOf(body: string): { code: string; message: string } {
     }
 }
 
+const RATE_LIMIT = /^rate_limit_(exceeded|error)$/;
+
 export function apiError(status: number, body: string): SumError {
     const { code, message } = detailOf(body);
-    if (code.includes("usage_limit") || status === 429 || status === 402) {
+    if (code.includes("usage_limit") || RATE_LIMIT.test(code) || status === 429 || status === 402) {
         return new SumError("limit", message || "Usage limit reached.");
     }
     if (code === "subscription_sharing_user_not_eligible") {
@@ -44,7 +46,7 @@ export function apiError(status: number, body: string): SumError {
         return new SumError("auth", message || "The provider refused this account.");
     }
     if (status === 404) return new SumError("model", message || "This model is not available.");
-    if (status >= 500) {
+    if (status >= 500 || code === "overloaded_error") {
         return new SumError("network", "The provider is having problems. Try again in a moment.");
     }
     return new SumError("other", message || `The provider returned an error (${status}).`);
